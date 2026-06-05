@@ -5,10 +5,12 @@ RETURNS TABLE (
   has_script boolean,
   drep_status text,
   deposit text,
-  active boolean,
+  deposit_num numeric := deposit::numeric,
+    active boolean,
   expires_epoch_no numeric,
   amount text,
-  meta_url varchar,
+  amount_num numeric := amount::numeric,
+    meta_url varchar,
   meta_hash text
 )
 LANGUAGE plpgsql

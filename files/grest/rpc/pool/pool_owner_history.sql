@@ -4,7 +4,9 @@ RETURNS TABLE (
   stake_address varchar,
   epoch_no bigint,
   declared_pledge text,
-  active_stake text
+  declared_pledge_num numeric := declared_pledge::numeric,
+    active_stake text
+  active_stake_num numeric := active_stake::numeric,
 )
 LANGUAGE sql STABLE
 AS $$

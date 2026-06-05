@@ -5,9 +5,12 @@ RETURNS TABLE (
   active_epoch_no bigint,
   margin double precision,
   fixed_cost text,
-  pledge text,
-  deposit text,
-  reward_addr varchar,
+  fixed_cost_num numeric := fixed_cost::numeric,
+    pledge text,
+  pledge_num numeric := pledge::numeric,
+    deposit text,
+  deposit_num numeric := deposit::numeric,
+    reward_addr varchar,
   owners varchar [],
   relays jsonb [],
   ticker varchar,
@@ -16,7 +19,8 @@ RETURNS TABLE (
   meta_hash text,
   pool_status text,
   active_stake text,
-  retiring_epoch word31type
+  active_stake_num numeric := active_stake::numeric,
+    retiring_epoch word31type
 )
 LANGUAGE sql STABLE
 AS $$

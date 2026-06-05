@@ -116,50 +116,122 @@ schemas:
           example: 294
         circulation:
           type: string
+        circulation_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Circulating UTxOs for given epoch (numeric)
+          example: 32081169442642320
           description: Circulating UTxOs for given epoch (in numbers)
           example: 32081169442642320
         treasury:
           type: string
+        treasury_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Funds in treasury for given epoch (numeric)
+          example: 637024173474141
           description: Funds in treasury for given epoch (in numbers)
           example: 637024173474141
         reward:
           type: string
+        reward_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Rewards accumulated as of given epoch (numeric)
+          example: 506871250479840
           description: Rewards accumulated as of given epoch (in numbers)
           example: 506871250479840
         supply:
           type: string
+        supply_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Total Active Supply (numeric)
+          example: 33228495612391330
           description: Total Active Supply (sum of treasury funds, rewards, UTxOs, deposits and fees) for given epoch (in numbers)
           example: 33228495612391330
         reserves:
           type: string
+        reserves_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Total Reserves yet to be unlocked on chain (numeric)
+          example: 11771504387608670
           description: Total Reserves yet to be unlocked on chain
           example: 11771504387608670
         fees:
           type: string
+        fees_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Fees for given epoch (numeric)
+          example: 3400000
           description: The amount (in Lovelace) in the fee pot.
           example: 92010214941
         deposits_stake:
           type: string
+        deposits_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Stake deposits (numeric)
+          example: 1200000
           description: The amount (in Lovelace) in the obligation pot coming from stake key and pool deposits.
           example: 3338702000000
         deposits_drep:
           type: string
+        deposits_drep_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: DRep deposits (numeric)
+          example: 500000
           description: The amount (in Lovelace) in the obligation pot coming from drep registrations deposits.
           example: 0
         deposits_proposal:
           type: string
+        deposits_proposal_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Proposal deposits (numeric)
+          example: 1000000
           description: The amount (in Lovelace) in the obligation pot coming from governance proposal deposits.
           example: 0
         treasury_donation:
           type: string
+        treasury_donation_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Treasury donation (numeric)
+          example: 1000000000
           description: The amount (in Lovelace) donated to the treasury.
           example: 0
         treasury_withdrawal:
           type: string
+        treasury_withdrawal_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Treasury withdrawal (numeric)
+          example: 500000000
           description: The amount (in Lovelace) withdrawn from the treasury.
           example: 0
         reserves_withdrawal:
           type: string
+        reserves_withdrawal_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Reserves withdrawal (numeric)
+          example: 500000000
           description: The amount (in Lovelace) withdrawn from reserves.
           example: 0
   param_updates:
@@ -222,6 +294,12 @@ schemas:
           $ref: "#/components/schemas/blocks/items/properties/block_height"
         amount:
           $ref: "#/components/schemas/pool_delegators/items/properties/amount"
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Withdrawal amount (numeric, for sorting/filtering)
+          example: 3400000
         stake_address:
           $ref: "#/components/schemas/account_history/items/properties/stake_address"
         earned_epoch:
@@ -248,10 +326,28 @@ schemas:
           $ref: "#/components/schemas/pool_info/items/properties/margin"
         fixed_cost:
           $ref: "#/components/schemas/pool_info/items/properties/fixed_cost"
+        fixed_cost_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool fixed cost per epoch (numeric, for sorting/filtering)
+          example: 500000000
         pledge:
           $ref: "#/components/schemas/pool_info/items/properties/pledge"
+        pledge_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool pledge in number (numeric, for sorting/filtering)
+          example: 64000000000000
         deposit:
           $ref: "#/components/schemas/pool_info/items/properties/deposit"
+        deposit_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool's registration deposit in number (numeric, for sorting/filtering)
+          example: 500000000
         reward_addr:
           $ref: "#/components/schemas/pool_info/items/properties/reward_addr"
         owners:
@@ -274,6 +370,12 @@ schemas:
           $ref: "#/components/schemas/pool_info/items/properties/pool_status"
         active_stake:
           $ref: "#/components/schemas/pool_info/items/properties/active_stake"
+        active_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Amount of delegated stake (numeric, for sorting/filtering)
+          example: 4500000000000
         retiring_epoch:
           $ref: "#/components/schemas/pool_info/items/properties/retiring_epoch"
   pool_history_info:
@@ -288,6 +390,12 @@ schemas:
           example: 312
         active_stake:
           $ref: "#/components/schemas/pool_info/items/properties/active_stake"
+        active_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Amount of delegated stake (numeric, for sorting/filtering)
+          example: 4500000000000
         active_stake_pct:
           anyOf:
             - type: number
@@ -314,14 +422,32 @@ schemas:
           example: 0.125
         fixed_cost:
           type: string
+        fixed_cost_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool fixed cost per epoch (numeric)
+          example: 340000000
           description: Pool fixed cost per epoch (in numbers)
           example: "340000000"
         pool_fees:
           type: string
+        pool_fees_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Total amount of fees earned by pool owners (numeric)
+          example: 123327382
           description: Total amount of fees earned by pool owners in that epoch (in numbers)
           example: "123327382"
         deleg_rewards:
           type: string
+        deleg_rewards_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Total amount of rewards earned by delegators (numeric)
+          example: 123456789123
           description: Total amount of rewards earned by delegators in that epoch (in numbers)
           example: "123456789123"
         member_rewards:
@@ -352,6 +478,12 @@ schemas:
           $ref: "#/components/schemas/pool_history_info/items/properties/epoch_no"
         active_stake:
           $ref: "#/components/schemas/pool_info/items/properties/active_stake"
+        active_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Amount of delegated stake (numeric, for sorting/filtering)
+          example: 4500000000000
   pool_info:
     description: Array of pool information
     type: array
@@ -386,18 +518,36 @@ schemas:
             - type: "null"
           description: Pool fixed cost per epoch
           example: "500000000"
+        fixed_cost_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool fixed cost per epoch (numeric)
+          example: 500000000
         pledge:
           anyOf:
             - type: string
             - type: "null"
           description: Pool pledge in number
           example: "64000000000000"
+        pledge_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool pledge in number (numeric)
+          example: 64000000000000
         deposit:
           anyOf:
             - type: string
             - type: "null"
           description: Pool's registration deposit in number
           example: "500000000"
+        deposit_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool registration deposit (numeric)
+          example: 500000000
         reward_addr:
           anyOf:
             - type: string
@@ -515,6 +665,12 @@ schemas:
             - type: "null"
           description: Amount of delegated stake to this pool at the time of epoch snapshot
           example: "64328627680963"
+        active_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Amount of delegated stake (numeric)
+          example: 64328627680963
         sigma:
           anyOf:
             - type: number
@@ -533,12 +689,24 @@ schemas:
             - type: "null"
           description: Summary of account balance for all pool owner's
           example: "64328594406327"
+        live_pledge_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Summary of account balance for all pool owners (numeric)
+          example: 64328594406327
         live_stake:
           anyOf:
             - type: string
             - type: "null"
           description: Pool live stake
           example: "64328627680963"
+        live_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool live stake (numeric)
+          example: 64328627680963
         live_delegators:
           type: number
           description: Pool live delegator count
@@ -555,6 +723,12 @@ schemas:
             - type: "null"
           description: Current voting power (lovelaces) of this stake pool
           example: "123456789"
+        voting_power_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Current voting power (numeric)
+          example: 123456789
   pool_snapshot:
     type: array
     items:
@@ -573,10 +747,22 @@ schemas:
           $ref: "#/components/schemas/epoch_params/items/properties/nonce"
         pool_stake:
           type: string
+        pool_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool's Active Stake for the given epoch (numeric)
+          example: 100000000000
           description: Pool's Active Stake for the given epoch
           example: "100000000000"
         active_stake:
           type: string
+        active_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Total Active Stake for the given epoch (numeric)
+          example: 103703246364020
           description: Total Active Stake for the given epoch
           example: "103703246364020"
   pool_delegators:
@@ -589,6 +775,18 @@ schemas:
           $ref: "#/components/schemas/account_history/items/properties/stake_address"
         amount:
           type: string
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Delegator amount in lovelace (numeric)
+          example: 4500000000000
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Delegator amount in lovelace (numeric, for sorting/filtering)
+          example: 4500000000000
           description: Current delegator live stake (in number)
           example: "64328591517480"
         active_epoch_no:
@@ -631,6 +829,12 @@ schemas:
           $ref: "#/components/schemas/account_history/items/properties/stake_address"
         amount:
           $ref: "#/components/schemas/pool_delegators/items/properties/amount"
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Withdrawal amount (numeric, for sorting/filtering)
+          example: 3400000
         epoch_no:
           type: number
           description: Epoch number for the delegation history
@@ -689,8 +893,20 @@ schemas:
           $ref: "#/components/schemas/pool_info/items/properties/margin"
         fixed_cost:
           $ref: "#/components/schemas/pool_info/items/properties/fixed_cost"
+        fixed_cost_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool fixed cost per epoch (numeric, for sorting/filtering)
+          example: 500000000
         pledge:
           $ref: "#/components/schemas/pool_info/items/properties/pledge"
+        pledge_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool pledge in number (numeric, for sorting/filtering)
+          example: 64000000000000
         reward_addr:
           $ref: "#/components/schemas/pool_info/items/properties/reward_addr"
         owners:
@@ -817,6 +1033,12 @@ schemas:
           example: "15432725054364942"
         fees:
           type: string
+        fees_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Fees for given epoch (numeric)
+          example: 3400000
           description: Total fees incurred by transactions in epoch
           example: "74325855210"
         tx_count:
@@ -849,6 +1071,12 @@ schemas:
             - type: "null"
           description: Total active stake in epoch stake snapshot (null for pre-Shelley epochs)
           example: "23395112387185880"
+        active_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Amount of delegated stake (numeric)
+          example: 64328627680963
         total_rewards:
           anyOf:
             - type: string
@@ -1404,6 +1632,12 @@ schemas:
           $ref: "#/components/schemas/tx_info/items/properties/treasury_donation"
         deposit:
           $ref: "#/components/schemas/tx_info/items/properties/deposit"
+        deposit_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool's registration deposit in number (numeric, for sorting/filtering)
+          example: 500000000
         invalid_before:
           $ref: "#/components/schemas/tx_info/items/properties/invalid_before"
         invalid_after:
@@ -1627,10 +1861,22 @@ schemas:
           example: "2000000"
         reserves:
           type: string
+        reserves_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Total Reserves yet to be unlocked on chain (numeric)
+          example: 11771504387608670
           description: Total reserves MIR value of the account
           example: "0"
         treasury:
           type: string
+        treasury_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Funds in treasury for given epoch (numeric)
+          example: 637024173474141
           description: Total treasury MIR value of the account
           example: "0"
         proposal-refund:
@@ -1680,6 +1926,18 @@ schemas:
           $ref: "#/components/schemas/reserve_withdrawals/items/properties/spendable_epoch"
         amount:
           type: string
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Delegator amount in lovelace (numeric)
+          example: 4500000000000
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Delegator amount in lovelace (numeric, for sorting/filtering)
+          example: 4500000000000
           description: Amount of rewards earned (in number)
         type:
           type: string
@@ -1830,6 +2088,12 @@ schemas:
           example: 301
         active_stake:
           type: string
+        active_stake_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Total Active Stake for the given epoch (numeric)
+          example: 103703246364020
           description: Active stake amount (in numbers)
           example: 682334162
 
@@ -1873,6 +2137,12 @@ schemas:
           example: "172761"
         treasury_donation:
           type: string
+        treasury_donation_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Treasury donation (numeric)
+          example: 1000000000
           description: Total Donation to on-chain treasury (in numbers)
           example: "0"
         deposit:
@@ -2790,6 +3060,12 @@ schemas:
             - type: "null"
           description: DRep's registration deposit  in number
           example: "500000000"
+        deposit_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool registration deposit (numeric)
+          example: 500000000
         active:
           type: boolean
           description: Flag to show if the DRep is  (i.e. not expired)
@@ -2802,6 +3078,18 @@ schemas:
           example: 410
         amount:
           type: string
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Delegator amount in lovelace (numeric)
+          example: 4500000000000
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Delegator amount in lovelace (numeric, for sorting/filtering)
+          example: 4500000000000
           description: The total amount of voting power this DRep is delegated.
           example: "599496769641"
         meta_url:
@@ -2825,6 +3113,18 @@ schemas:
           $ref: "#/components/schemas/blocks/items/properties/epoch_no"
         amount:
           type: string
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Delegator amount in lovelace (numeric)
+          example: 4500000000000
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Delegator amount in lovelace (numeric, for sorting/filtering)
+          example: 4500000000000
           description: The total amount of voting power between all DReps including pre-defined roles for the epoch.
           example: "599496769641"
         dreps:
@@ -2861,6 +3161,12 @@ schemas:
             - $ref: "#/components/schemas/epoch_info/items/properties/epoch_no"
         amount:
           $ref: "#/components/schemas/account_info/items/properties/total_balance"
+        amount_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Withdrawal amount (numeric, for sorting/filtering)
+          example: 3400000
   drep_metadata:
     description: List metadata for requested delegated representatives (DReps)
     type: array
@@ -3022,6 +3328,12 @@ schemas:
           example: registered
         deposit:
           $ref: "#/components/schemas/drep_info/items/properties/deposit"
+        deposit_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool's registration deposit in number (numeric, for sorting/filtering)
+          example: 500000000
         meta_url:
           $ref: "#/components/schemas/drep_metadata/items/properties/meta_url"
         meta_hash:
@@ -3129,6 +3441,12 @@ schemas:
           example: '{"tag": "InfoAction"}'
         deposit:
           $ref: "#/components/schemas/drep_info/items/properties/deposit"
+        deposit_num:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Pool's registration deposit in number (numeric, for sorting/filtering)
+          example: 500000000
         return_address:
           type: string
           description: The StakeAddress index of the reward address to receive the deposit when it is repaid.

@@ -3,16 +3,21 @@ RETURNS TABLE (
   epoch_no word31type,
   era varchar,
   out_sum text,
-  fees text,
-  tx_count word31type,
+  out_sum_num numeric := out_sum::numeric,
+    fees text,
+  fees_num numeric := fees::numeric,
+    tx_count word31type,
   blk_count word31type,
   start_time integer,
   end_time integer,
   first_block_time integer,
   last_block_time integer,
   active_stake text,
-  total_rewards text,
-  avg_blk_reward text
+  active_stake_num numeric := active_stake::numeric,
+    total_rewards text,
+  total_rewards_num numeric := total_rewards::numeric,
+    avg_blk_reward text
+  avg_blk_reward_num numeric := avg_blk_reward::numeric,
 )
 LANGUAGE plpgsql
 AS $$

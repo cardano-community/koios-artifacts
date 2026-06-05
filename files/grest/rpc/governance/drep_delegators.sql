@@ -5,6 +5,7 @@ RETURNS TABLE (
   script_hash text,
   epoch_no word31type,
   amount text
+  amount_num numeric := amount::numeric,
 )
 LANGUAGE plpgsql
 AS $$

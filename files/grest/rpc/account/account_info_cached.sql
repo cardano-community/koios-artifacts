@@ -5,14 +5,23 @@ RETURNS TABLE (
   delegated_pool varchar,
   delegated_drep text,
   total_balance text,
-  utxo text,
-  rewards text,
-  withdrawals text,
-  rewards_available text,
-  deposit text,
-  reserves text,
-  treasury text,
-  proposal_refund text
+  total_balance_num numeric := total_balance::numeric,
+    utxo text,
+  utxo_num numeric := utxo::numeric,
+    rewards text,
+  rewards_num numeric := rewards::numeric,
+    withdrawals text,
+  withdrawals_num numeric := withdrawals::numeric,
+    rewards_available text,
+  rewards_available_num numeric := rewards_available::numeric,
+    deposit text,
+  deposit_num numeric := deposit::numeric,
+    reserves text,
+  reserves_num numeric := reserves::numeric,
+    treasury text,
+  treasury_num numeric := treasury::numeric,
+    proposal_refund text
+  proposal_refund_num numeric := proposal_refund::numeric,
 )
 LANGUAGE plpgsql
 AS $$

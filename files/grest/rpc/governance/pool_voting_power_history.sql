@@ -3,6 +3,7 @@ RETURNS TABLE (
   pool_id_bech32 text,
   epoch_no word31type,
   amount text
+  amount_num numeric := amount::numeric,
 )
 LANGUAGE sql STABLE
 AS $$

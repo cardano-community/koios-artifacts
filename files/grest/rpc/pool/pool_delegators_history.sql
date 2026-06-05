@@ -2,7 +2,8 @@ CREATE OR REPLACE FUNCTION grest.pool_delegators_history(_pool_bech32 text, _epo
 RETURNS TABLE (
   stake_address varchar,
   amount text,
-  epoch_no word31type
+  amount_num numeric := amount::numeric,
+    epoch_no word31type
 )
 LANGUAGE plpgsql
 AS $$

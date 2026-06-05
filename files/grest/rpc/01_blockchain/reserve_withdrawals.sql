@@ -6,7 +6,8 @@ RETURNS TABLE (
   block_hash text,
   block_height word31type,
   amount text,
-  stake_address text,
+  amount_num numeric := amount::numeric,
+    stake_address text,
   earned_epoch bigint,
   spendable_epoch bigint
 )

@@ -3,6 +3,7 @@ RETURNS TABLE (
   drep_id text,
   epoch_no word31type,
   amount text
+  amount_num numeric := amount::numeric,
 )
 LANGUAGE sql STABLE
 AS $$
@@ -61,6 +62,7 @@ RETURNS TABLE (
   drep_id text,
   epoch_no word31type,
   amount text
+  amount_num numeric := amount::numeric,
 )
 LANGUAGE sql STABLE
 AS $$

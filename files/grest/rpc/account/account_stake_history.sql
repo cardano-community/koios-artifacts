@@ -4,6 +4,7 @@ RETURNS TABLE (
   pool_id_bech32 varchar,
   epoch_no bigint,
   active_stake text
+  active_stake_num numeric := active_stake::numeric,
 )
 LANGUAGE sql STABLE
 AS $$

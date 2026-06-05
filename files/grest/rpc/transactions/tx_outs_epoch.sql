@@ -9,7 +9,8 @@ RETURNS TABLE (
   block_height word31type,
   block_time integer,
   value text,
-  datum_hash text,
+  value_num numeric := value::numeric,
+    datum_hash text,
   is_spent boolean
 )
 LANGUAGE sql STABLE

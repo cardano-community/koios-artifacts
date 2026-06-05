@@ -2,7 +2,8 @@ CREATE OR REPLACE FUNCTION grest.drep_epoch_summary(_epoch_no numeric DEFAULT NU
 RETURNS TABLE (
   epoch_no word31type,
   amount text,
-  dreps integer
+  amount_num numeric := amount::numeric,
+    dreps integer
 )
 LANGUAGE sql STABLE
 AS $$

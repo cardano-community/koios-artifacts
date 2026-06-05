@@ -2,16 +2,21 @@ CREATE OR REPLACE FUNCTION grest.pool_history(_pool_bech32 text, _epoch_no word3
 RETURNS TABLE (
   epoch_no bigint,
   active_stake text,
-  active_stake_pct numeric,
+  active_stake_num numeric := active_stake::numeric,
+    active_stake_pct numeric,
   saturation_pct numeric,
   block_cnt bigint,
   delegator_cnt bigint,
   margin double precision,
   fixed_cost text,
-  pool_fees text,
-  deleg_rewards text,
-  member_rewards text,
-  epoch_ros numeric
+  fixed_cost_num numeric := fixed_cost::numeric,
+    pool_fees text,
+  pool_fees_num numeric := pool_fees::numeric,
+    deleg_rewards text,
+  deleg_rewards_num numeric := deleg_rewards::numeric,
+    member_rewards text,
+  member_rewards_num numeric := member_rewards::numeric,
+    epoch_ros numeric
 )
 LANGUAGE plpgsql
 AS $$

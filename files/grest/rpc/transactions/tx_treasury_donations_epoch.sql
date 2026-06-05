@@ -7,6 +7,7 @@ RETURNS TABLE (
   block_height word31type,
   block_time integer,
   treasury_donation text
+  treasury_donation_num numeric := treasury_donation::numeric,
 )
 LANGUAGE sql STABLE
 AS $$

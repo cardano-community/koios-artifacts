@@ -4,7 +4,8 @@ RETURNS TABLE (
   earned_epoch bigint,
   spendable_epoch bigint,
   amount text,
-  type text,
+  amount_num numeric := amount::numeric,
+    type text,
   pool_id_bech32 varchar
 )
 LANGUAGE sql STABLE

@@ -16,8 +16,10 @@ RETURNS TABLE (
   proto_major word31type,
   proto_minor word31type,
   total_output text,
-  total_fees text,
-  num_confirmations integer,
+  total_output_num numeric := total_output::numeric,
+    total_fees text,
+  total_fees_num numeric := total_fees::numeric,
+    num_confirmations integer,
   parent_hash text,
   child_hash text
 )

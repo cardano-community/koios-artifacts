@@ -4,7 +4,9 @@ RETURNS TABLE (
   epoch_no bigint,
   nonce text,
   pool_stake text,
-  active_stake text
+  pool_stake_num numeric := pool_stake::numeric,
+    active_stake text
+  active_stake_num numeric := active_stake::numeric,
 )
 LANGUAGE plpgsql
 AS $$

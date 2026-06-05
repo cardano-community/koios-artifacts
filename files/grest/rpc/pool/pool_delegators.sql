@@ -2,7 +2,8 @@ CREATE OR REPLACE FUNCTION grest.pool_delegators(_pool_bech32 text)
 RETURNS TABLE (
   stake_address varchar,
   amount text,
-  active_epoch_no bigint,
+  amount_num numeric := amount::numeric,
+    active_epoch_no bigint,
   latest_delegation_tx_hash text
 )
 LANGUAGE plpgsql
