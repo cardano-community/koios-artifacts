@@ -5,8 +5,11 @@ RETURNS TABLE (
   active_epoch_no bigint,
   margin double precision,
   fixed_cost text,
+  fixed_cost_lovelace numeric,
   pledge text,
+  pledge_lovelace numeric,
   deposit text,
+  deposit_lovelace numeric,
   reward_addr varchar,
   owners varchar [],
   relays jsonb [],
@@ -16,6 +19,7 @@ RETURNS TABLE (
   meta_hash text,
   pool_status text,
   active_stake text,
+  active_stake_lovelace numeric,
   retiring_epoch word31type
 )
 LANGUAGE sql STABLE
@@ -25,9 +29,12 @@ AS $$
     ENCODE(ph.hash_raw,'hex') as pool_id_hex,
     pu.active_epoch_no,
     pu.margin,
-    pu.fixed_cost::text,
-    pu.pledge::text,
-    pu.deposit::text,
+    pu.fixed_cost::text AS fixed_cost,
+    pu.fixed_cost AS fixed_cost_lovelace,
+    pu.pledge::text AS pledge,
+    pu.pledge AS pledge_lovelace,
+    pu.deposit::text AS deposit,
+    pu.deposit AS deposit_lovelace,
     grest.cip5_hex_to_stake_addr(sa.hash_raw)::varchar AS reward_addr,
     ARRAY(
       SELECT grest.cip5_hex_to_stake_addr(sa.hash_raw)::varchar
@@ -52,6 +59,7 @@ AS $$
     pmr.hash AS meta_hash,
     pic.pool_status,
     pstat.stake::text AS active_stake,
+    pstat.stake AS active_stake_lovelace,
     pic.retiring_epoch
   FROM grest.pool_info_cache AS pic
     INNER JOIN public.pool_hash AS ph ON ph.id = pic.pool_hash_id

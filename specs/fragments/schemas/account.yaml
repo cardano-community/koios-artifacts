@@ -43,38 +43,74 @@
           type: string
           description: Total balance of the account including UTxO, rewards and MIRs (in number)
           example: "207116800428"
+        total_balance_lovelace:
+          type: number
+          description: Total balance of the account including UTxO, rewards and MIRs (in lovelace, as number)
+          example: 207116800428
         utxo:
           type: string
           description: Total UTxO balance of the account
           example: "162764177131"
+        utxo_lovelace:
+          type: number
+          description: Total UTxO balance of the account (in lovelace, as number)
+          example: 162764177131
         rewards:
           type: string
           description: Total rewards earned by the account
           example: "56457728047"
+        rewards_lovelace:
+          type: number
+          description: Total rewards earned by the account (in lovelace, as number)
+          example: 56457728047
         withdrawals:
           type: string
           description: Total rewards withdrawn by the account
           example: "12105104750"
+        withdrawals_lovelace:
+          type: number
+          description: Total rewards withdrawn by the account (in lovelace, as number)
+          example: 12105104750
         rewards_available:
           type: string
           description: Total rewards available for withdrawal
           example: "44352623297"
+        rewards_available_lovelace:
+          type: number
+          description: Total rewards available for withdrawal (in lovelace, as number)
+          example: 44352623297
         deposit:
           type: string
           description: Total deposit available for withdrawal
           example: "2000000"
+        deposit_lovelace:
+          type: number
+          description: Total deposit available for withdrawal (in lovelace, as number)
+          example: 2000000
         reserves:
           type: string
           description: Total reserves MIR value of the account
           example: "0"
+        reserves_lovelace:
+          type: number
+          description: Total reserves MIR value of the account (in lovelace, as number)
+          example: 0
         treasury:
           type: string
           description: Total treasury MIR value of the account
           example: "0"
+        treasury_lovelace:
+          type: number
+          description: Total treasury MIR value of the account (in lovelace, as number)
+          example: 0
         proposal-refund:
           type: string
           description: Total proposal refund for this account
           example: "0"
+        proposal_refund_lovelace:
+          type: number
+          description: Total proposal refund for this account (in lovelace, as number)
+          example: 0
   account_rewards:
     description: Array of reward history information
     type: array
@@ -95,6 +131,9 @@
               amount:
                 type: string
                 description: Amount of rewards earned (in number)
+                amount_lovelace:
+                type: number
+                description: Amount of rewards earned (in lovelace, as number)
               type:
                 type: string
                 description: The source of the rewards
@@ -120,6 +159,9 @@
           type: string
           description: Amount of rewards earned (in number)
         type:
+        amount_lovelace:
+          type: number
+          description: Amount of rewards earned (in lovelace, as number)
           type: string
           description: The source of the rewards
           enum: [member, leader, treasury, reserves, refund]
@@ -269,4 +311,8 @@
         active_stake:
           type: string
           description: Active stake amount (in numbers)
+          example: 682334162
+        active_stake_lovelace:
+          type: number
+          description: Active stake amount (in lovelace, as number)
           example: 682334162

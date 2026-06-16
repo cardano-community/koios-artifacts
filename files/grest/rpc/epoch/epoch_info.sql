@@ -3,7 +3,9 @@ RETURNS TABLE (
   epoch_no word31type,
   era varchar,
   out_sum text,
+  out_sum_lovelace numeric,
   fees text,
+  fees_lovelace numeric,
   tx_count word31type,
   blk_count word31type,
   start_time integer,
@@ -11,8 +13,11 @@ RETURNS TABLE (
   first_block_time integer,
   last_block_time integer,
   active_stake text,
+  active_stake_lovelace numeric,
   total_rewards text,
-  avg_blk_reward text
+  total_rewards_lovelace numeric,
+  avg_blk_reward text,
+  avg_blk_reward_lovelace numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -26,7 +31,9 @@ BEGIN
     ei.epoch_no,
     em.era,
     ei.i_out_sum::text AS tx_output_sum,
+    ei.i_out_sum AS tx_output_sum_lovelace,
     ei.i_fees::text AS tx_fees_sum,
+    ei.i_fees AS tx_fees_sum_lovelace,
     ei.i_tx_count AS tx_count,
     ei.i_blk_count AS blk_count,
     CASE
@@ -44,8 +51,11 @@ BEGIN
     ei.i_first_block_time::integer AS first_block_time,
     ei.i_last_block_time::integer AS last_block_time,
     eas.amount::text AS active_stake,
+    eas.amount AS active_stake_lovelace,
     ei.i_total_rewards::text AS total_rewards,
-    ei.i_avg_blk_reward::text AS avg_blk_reward
+    ei.i_total_rewards AS total_rewards_lovelace,
+    ei.i_avg_blk_reward::text AS avg_blk_reward,
+    ei.i_avg_blk_reward AS avg_blk_reward_lovelace
   FROM grest.epoch_info_cache AS ei
   LEFT JOIN epoch_param AS ep ON ep.epoch_no = ei.epoch_no
   LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text AND ep.protocol_minor::text = em.protocol_minor::text

@@ -4,7 +4,9 @@ RETURNS TABLE (
   epoch_no bigint,
   nonce text,
   pool_stake text,
-  active_stake text
+  pool_stake_lovelace numeric,
+  active_stake text,
+  active_stake_lovelace numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -29,7 +31,9 @@ BEGIN
     easc.epoch_no,
     eic.p_nonce,
     pstat.stake::text,
-    easc.amount::text
+    pstat.stake,
+    easc.amount::text,
+    easc.amount
   FROM
     grest.epoch_active_stake_cache AS easc
     INNER JOIN pool_stat AS pstat on (easc.epoch_no - 1) = pstat.epoch_no

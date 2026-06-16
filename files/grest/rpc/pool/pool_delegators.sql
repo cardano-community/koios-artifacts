@@ -2,6 +2,7 @@ CREATE OR REPLACE FUNCTION grest.pool_delegators(_pool_bech32 text)
 RETURNS TABLE (
   stake_address varchar,
   amount text,
+  amount_lovelace numeric,
   active_epoch_no bigint,
   latest_delegation_tx_hash text
 )
@@ -43,7 +44,7 @@ BEGIN
         LEFT JOIN LATERAL
           grest.account_utxos(ARRAY[grest.cip5_hex_to_stake_addr(sa.hash_raw)], false) AS acc_utxos
           ON TRUE
-        WHERE 
+        WHERE
           d.pool_hash_id = _pool_id
           AND NOT EXISTS (SELECT 1 FROM delegation AS d2 WHERE d2.addr_id = d.addr_id AND d2.id > d.id)
           AND NOT EXISTS (SELECT 1 FROM stake_deregistration AS sd WHERE sd.addr_id = d.addr_id AND sd.tx_id > d.tx_id)
@@ -57,6 +58,7 @@ BEGIN
     SELECT DISTINCT ON (ad.stake_address_raw)
       grest.cip5_hex_to_stake_addr(ad.stake_address_raw)::varchar,
       ad.total_balance::text,
+      ad.total_balance,
       d.active_epoch_no,
       ENCODE(tx.hash, 'hex')
     FROM _all_delegations AS ad
@@ -73,7 +75,8 @@ COMMENT ON FUNCTION grest.pool_delegators IS 'Return information about live dele
 CREATE OR REPLACE FUNCTION grest.pool_delegators_list(_pool_bech32 text)
 RETURNS TABLE (
   stake_address varchar,
-  amount text
+  amount text,
+  amount_lovelace numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -113,7 +116,7 @@ BEGIN
         LEFT JOIN LATERAL
           grest.account_utxos(ARRAY[grest.cip5_hex_to_stake_addr(sa.hash_raw)], false) AS acc_utxos
           ON TRUE
-        WHERE 
+        WHERE
           d.pool_hash_id = _pool_id
           AND NOT EXISTS (SELECT 1 FROM delegation AS d2 WHERE d2.addr_id = d.addr_id AND d2.id > d.id)
           AND NOT EXISTS (SELECT 1 FROM stake_deregistration AS sd WHERE sd.addr_id = d.addr_id AND sd.tx_id > d.tx_id)
@@ -124,9 +127,10 @@ BEGIN
           sa.hash_raw
       )
 
-    SELECT 
+    SELECT
       grest.cip5_hex_to_stake_addr(ad.stake_address_raw)::varchar,
-      ad.total_balance::text
+      ad.total_balance::text,
+      ad.total_balance
     FROM _all_delegations AS ad;
 
 END;

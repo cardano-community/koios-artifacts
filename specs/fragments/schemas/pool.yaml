@@ -13,10 +13,16 @@
           $ref: "#/components/schemas/pool_info/items/properties/margin"
         fixed_cost:
           $ref: "#/components/schemas/pool_info/items/properties/fixed_cost"
+        fixed_cost_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/fixed_cost_lovelace"
         pledge:
           $ref: "#/components/schemas/pool_info/items/properties/pledge"
+        pledge_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/pledge_lovelace"
         deposit:
           $ref: "#/components/schemas/pool_info/items/properties/deposit"
+        deposit_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/deposit_lovelace"
         reward_addr:
           $ref: "#/components/schemas/pool_info/items/properties/reward_addr"
         owners:
@@ -39,6 +45,8 @@
           $ref: "#/components/schemas/pool_info/items/properties/pool_status"
         active_stake:
           $ref: "#/components/schemas/pool_info/items/properties/active_stake"
+        active_stake_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/active_stake_lovelace"
         retiring_epoch:
           $ref: "#/components/schemas/pool_info/items/properties/retiring_epoch"
   pool_history_info:
@@ -53,6 +61,8 @@
           example: 312
         active_stake:
           $ref: "#/components/schemas/pool_info/items/properties/active_stake"
+        active_stake_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/active_stake_lovelace"
         active_stake_pct:
           anyOf:
             - type: number
@@ -81,20 +91,38 @@
           type: string
           description: Pool fixed cost per epoch (in numbers)
           example: "340000000"
+        fixed_cost_lovelace:
+          type: number
+          description: Pool fixed cost per epoch (in lovelace, as number)
+          example: 340000000
         pool_fees:
           type: string
           description: Total amount of fees earned by pool owners in that epoch (in numbers)
           example: "123327382"
+        pool_fees_lovelace:
+          type: number
+          description: Total amount of fees earned by pool owners in that epoch (in lovelace, as number)
+          example: 123327382
         deleg_rewards:
           type: string
           description: Total amount of rewards earned by delegators in that epoch (in numbers)
           example: "123456789123"
+        deleg_rewards_lovelace:
+          type: number
+          description: Total amount of rewards earned by delegators in that epoch (in lovelace, as number)
+          example: 123456789123
         member_rewards:
           anyOf:
             - type: string
             - type: "null"
           description: Total amount of rewards earned by members (delegator - owner) in that epoch (in numbers)
           example: "123456780123"
+        member_rewards_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Total amount of rewards earned by members (delegator - owner) in that epoch (in lovelace, as number)
+          example: 123456780123
         epoch_ros:
           type: number
           description: Annualized ROS (return on staking) for delegators for this epoch
@@ -113,10 +141,14 @@
           example: stake1uy6yzwsxxc28lfms0qmpxvyz9a7y770rtcqx9y96m42cttqwvp4m5
         declared_pledge:
           $ref: "#/components/schemas/pool_info/items/properties/pledge"
+        declared_pledge_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/pledge_lovelace"
         epoch:
           $ref: "#/components/schemas/pool_history_info/items/properties/epoch_no"
         active_stake:
           $ref: "#/components/schemas/pool_info/items/properties/active_stake"
+        active_stake_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/active_stake_lovelace"
   pool_info:
     description: Array of pool information
     type: array
@@ -151,18 +183,36 @@
             - type: "null"
           description: Pool fixed cost per epoch
           example: "500000000"
+        fixed_cost_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Pool fixed cost per epoch (in lovelace, as number)
+          example: 500000000
         pledge:
           anyOf:
             - type: string
             - type: "null"
           description: Pool pledge in number
           example: "64000000000000"
+        pledge_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Pool pledge in lovelace (as number)
+          example: 64000000000000
         deposit:
           anyOf:
             - type: string
             - type: "null"
           description: Pool's registration deposit in number
           example: "500000000"
+        deposit_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Pool's registration deposit in lovelace (as number)
+          example: 500000000
         reward_addr:
           anyOf:
             - type: string
@@ -280,6 +330,12 @@
             - type: "null"
           description: Amount of delegated stake to this pool at the time of epoch snapshot
           example: "64328627680963"
+        active_stake_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Amount of delegated stake to this pool at the time of epoch snapshot (in lovelace, as number)
+          example: 64328627680963
         sigma:
           anyOf:
             - type: number
@@ -298,12 +354,24 @@
             - type: "null"
           description: Summary of account balance for all pool owner's
           example: "64328594406327"
+        live_pledge_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Summary of account balance for all pool owner's (in lovelace, as number)
+          example: 64328594406327
         live_stake:
           anyOf:
             - type: string
             - type: "null"
           description: Pool live stake
           example: "64328627680963"
+        live_stake_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Pool live stake (in lovelace, as number)
+          example: 64328627680963
         live_delegators:
           type: number
           description: Pool live delegator count
@@ -320,6 +388,12 @@
             - type: "null"
           description: Current voting power (lovelaces) of this stake pool
           example: "123456789"
+        voting_power_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Current voting power (in lovelace, as number) of this stake pool
+          example: 123456789
   pool_snapshot:
     type: array
     items:
@@ -340,10 +414,18 @@
           type: string
           description: Pool's Active Stake for the given epoch
           example: "100000000000"
+        pool_stake_lovelace:
+          type: number
+          description: Pool's Active Stake for the given epoch (in lovelace, as number)
+          example: 100000000000
         active_stake:
           type: string
           description: Total Active Stake for the given epoch
           example: "103703246364020"
+        active_stake_lovelace:
+          type: number
+          description: Total Active Stake for the given epoch (in lovelace, as number)
+          example: 103703246364020
   pool_delegators:
     description: Array of live pool delegators
     type: array
@@ -356,6 +438,10 @@
           type: string
           description: Current delegator live stake (in number)
           example: "64328591517480"
+        amount_lovelace:
+          type: number
+          description: Current delegator live stake (in lovelace, as number)
+          example: 64328591517480
         active_epoch_no:
           type: number
           description: Epoch number in which the delegation becomes active
@@ -396,6 +482,8 @@
           $ref: "#/components/schemas/account_history/items/properties/stake_address"
         amount:
           $ref: "#/components/schemas/pool_delegators/items/properties/amount"
+        amount_lovelace:
+          $ref: "#/components/schemas/pool_delegators/items/properties/amount_lovelace"
         epoch_no:
           type: number
           description: Epoch number for the delegation history
@@ -454,8 +542,12 @@
           $ref: "#/components/schemas/pool_info/items/properties/margin"
         fixed_cost:
           $ref: "#/components/schemas/pool_info/items/properties/fixed_cost"
+        fixed_cost_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/fixed_cost_lovelace"
         pledge:
           $ref: "#/components/schemas/pool_info/items/properties/pledge"
+        pledge_lovelace:
+          $ref: "#/components/schemas/pool_info/items/properties/pledge_lovelace"
         reward_addr:
           $ref: "#/components/schemas/pool_info/items/properties/reward_addr"
         owners:

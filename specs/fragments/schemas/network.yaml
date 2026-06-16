@@ -117,49 +117,97 @@
           type: string
           description: Circulating UTxOs for given epoch (in numbers)
           example: 32081169442642320
+        circulation_lovelace:
+          type: number
+          description: Circulating UTxOs for given epoch (in lovelace, as number)
+          example: 32081169442642320
         treasury:
           type: string
           description: Funds in treasury for given epoch (in numbers)
+          example: 637024173474141
+        treasury_lovelace:
+          type: number
+          description: Funds in treasury for given epoch (in lovelace, as number)
           example: 637024173474141
         reward:
           type: string
           description: Rewards accumulated as of given epoch (in numbers)
           example: 506871250479840
+        reward_lovelace:
+          type: number
+          description: Rewards accumulated as of given epoch (in lovelace, as number)
+          example: 506871250479840
         supply:
           type: string
           description: Total Active Supply (sum of treasury funds, rewards, UTxOs, deposits and fees) for given epoch (in numbers)
+          example: 33228495612391330
+        supply_lovelace:
+          type: number
+          description: Total Active Supply (sum of treasury funds, rewards, UTxOs, deposits and fees) for given epoch (in lovelace, as number)
           example: 33228495612391330
         reserves:
           type: string
           description: Total Reserves yet to be unlocked on chain
           example: 11771504387608670
+        reserves_lovelace:
+          type: number
+          description: Total Reserves yet to be unlocked on chain (in lovelace, as number)
+          example: 11771504387608670
         fees:
           type: string
           description: The amount (in Lovelace) in the fee pot.
+          example: 92010214941
+        fees_lovelace:
+          type: number
+          description: The amount (in lovelace, as number) in the fee pot.
           example: 92010214941
         deposits_stake:
           type: string
           description: The amount (in Lovelace) in the obligation pot coming from stake key and pool deposits.
           example: 3338702000000
+        deposits_stake_lovelace:
+          type: number
+          description: The amount (in lovelace, as number) in the obligation pot coming from stake key and pool deposits.
+          example: 3338702000000
         deposits_drep:
           type: string
           description: The amount (in Lovelace) in the obligation pot coming from drep registrations deposits.
+          example: 0
+        deposits_drep_lovelace:
+          type: number
+          description: The amount (in lovelace, as number) in the obligation pot coming from drep registrations deposits.
           example: 0
         deposits_proposal:
           type: string
           description: The amount (in Lovelace) in the obligation pot coming from governance proposal deposits.
           example: 0
+        deposits_proposal_lovelace:
+          type: number
+          description: The amount (in lovelace, as number) in the obligation pot coming from governance proposal deposits.
+          example: 0
         treasury_donation:
           type: string
           description: The amount (in Lovelace) donated to the treasury.
+          example: 0
+        treasury_donation_lovelace:
+          type: number
+          description: The amount (in lovelace, as number) donated to the treasury.
           example: 0
         treasury_withdrawal:
           type: string
           description: The amount (in Lovelace) withdrawn from the treasury.
           example: 0
+        treasury_withdrawal_lovelace:
+          type: number
+          description: The amount (in lovelace, as number) withdrawn from the treasury.
+          example: 0
         reserves_withdrawal:
           type: string
           description: The amount (in Lovelace) withdrawn from reserves.
+          example: 0
+        reserves_withdrawal_lovelace:
+          type: number
+          description: The amount (in lovelace, as number) withdrawn from reserves.
           example: 0
   param_updates:
     description: Array of unique param update proposals submitted on chain
@@ -221,6 +269,8 @@
           $ref: "#/components/schemas/blocks/items/properties/block_height"
         amount:
           $ref: "#/components/schemas/pool_delegators/items/properties/amount"
+        amount_lovelace:
+          $ref: "#/components/schemas/pool_delegators/items/properties/amount_lovelace"
         stake_address:
           $ref: "#/components/schemas/account_history/items/properties/stake_address"
         earned_epoch:

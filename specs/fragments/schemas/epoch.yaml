@@ -14,10 +14,18 @@
           type: string
           description: Total output value across all transactions in epoch
           example: "15432725054364942"
+        out_sum_lovelace:
+          type: number
+          description: Total output value across all transactions in epoch (in lovelace, as number)
+          example: 15432725054364942
         fees:
           type: string
           description: Total fees incurred by transactions in epoch
           example: "74325855210"
+        fees_lovelace:
+          type: number
+          description: Total fees incurred by transactions in epoch (in lovelace, as number)
+          example: 74325855210
         tx_count:
           type: number
           description: Number of transactions submitted in epoch
@@ -48,18 +56,36 @@
             - type: "null"
           description: Total active stake in epoch stake snapshot (null for pre-Shelley epochs)
           example: "23395112387185880"
+        active_stake_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Total active stake in epoch stake snapshot (in lovelace, as number; null for pre-Shelley epochs)
+          example: 23395112387185880
         total_rewards:
           anyOf:
             - type: string
             - type: "null"
           description: Total rewards earned in epoch (null for pre-Shelley epochs)
           example: "252902897534230"
+        total_rewards_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Total rewards earned in epoch (in lovelace, as number; null for pre-Shelley epochs)
+          example: 252902897534230
         avg_blk_reward:
           anyOf:
             - type: string
             - type: "null"
           description: Average block reward for epoch (null for pre-Shelley epochs)
           example: "660233450"
+        avg_blk_reward_lovelace:
+          anyOf:
+            - type: number
+            - type: "null"
+          description: Average block reward for epoch (in lovelace, as number; null for pre-Shelley epochs)
+          example: 660233450
   epoch_params:
     description: Epoch parameters (all fields nullable for pre-Shelley/Gougen epochs except first block hash)
     type: array

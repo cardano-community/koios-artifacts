@@ -4,6 +4,7 @@ RETURNS TABLE (
   earned_epoch bigint,
   spendable_epoch bigint,
   amount text,
+  amount_lovelace numeric,
   type text,
   pool_id_bech32 varchar
 )
@@ -24,6 +25,7 @@ AS $$
     all_rewards.earned_epoch,
     all_rewards.spendable_epoch,
     all_rewards.amount::text,
+    all_rewards.amount,
     all_rewards.type::text,
     all_rewards.pool_id_bech32::varchar
   FROM (

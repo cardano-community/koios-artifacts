@@ -6,6 +6,7 @@ RETURNS TABLE (
   block_hash text,
   block_height word31type,
   amount text,
+  amount_lovelace numeric,
   stake_address text,
   earned_epoch bigint,
   spendable_epoch bigint
@@ -19,6 +20,7 @@ AS $$
     ENCODE(b.hash,'hex'),
     b.block_no,
     t.amount::text,
+    t.amount,
     grest.cip5_hex_to_stake_addr(sa.hash_raw) AS stake_address,
     earned_epoch,
     spendable_epoch
