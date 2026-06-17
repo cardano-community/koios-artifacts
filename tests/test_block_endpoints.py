@@ -14,7 +14,7 @@ def recent_block(local_url):
 
 def test_blocks_endpoint(api_schema, local_url):
     """Test GET /blocks - list recent blocks.
-    Note: preview API returns first 1000 blocks by default; _limit param not supported."""
+    Note: preview API returns first 1000 blocks by default."""
     response = get_request(f"{local_url}/blocks")
     api_schema["/blocks"]["GET"].validate_response(response)
     assert response.status_code == 200

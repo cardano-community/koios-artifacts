@@ -54,7 +54,7 @@ def test_era_summaries_endpoint(api_schema, local_url):
 
 def test_blocks_endpoint(api_schema, local_url):
     """Test GET /blocks - recent blocks"""
-    response = get_request(f"{local_url}/blocks?_limit=5")
+    response = get_request(f"{local_url}/blocks?limit=5")
     api_schema["/blocks"]["GET"].validate_response(response)
     assert response.status_code == 200
     assert len(response.json()) > 0
