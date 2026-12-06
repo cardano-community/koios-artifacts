@@ -2,7 +2,7 @@ CREATE OR REPLACE FUNCTION grest.pool_calidus_keys()
 RETURNS TABLE (
   pool_id_bech32 varchar,
   pool_status text,
-  calidus_nonce bigint,
+  calidus_nonce numeric,
   calidus_pub_key text,
   calidus_id_bech32 text,
   tx_hash text,
@@ -28,11 +28,10 @@ AS $$
     x.bytes
   FROM (
     SELECT
-      cardano.bech32_encode('pool', DECODE(SUBSTRING((tm.json->'1'->'1'->>1) FROM 3),'hex')) AS pool_id_bech32,
-      (tm.json->'1'->>'4')::bigint AS calidus_nonce,
-      SUBSTRING((tm.json->'1'->>'7') FROM 3) AS calidus_key,
+      cardano.bech32_encode('pool', r.pool_id) AS pool_id_bech32,
+      r.calidus_nonce,
+      ENCODE(r.calidus_key, 'hex') AS calidus_key,
       COALESCE(pic.pool_status,'unregistered') AS pool_status,
-      grest.safe_verify_cip88_pool_key_registration(tm.bytes) AS is_valid,
       ENCODE(tx.hash, 'hex') AS tx_hash,
       b.epoch_no AS epoch_no,
       b.block_no AS block_height,
@@ -40,17 +39,14 @@ AS $$
       ENCODE(tm.bytes::bytea, 'hex') AS bytes,
       tx.id as tx_id
     FROM public.tx_metadata AS tm
-      LEFT JOIN public.pool_hash AS ph ON ph.hash_raw = DECODE(SUBSTRING((tm.json->'1'->'1'->>1) FROM 3),'hex')
+      -- pool id, nonce and key come from the verified bytes (see grest.cip88_pool_key_registration), not from tm.json
+      CROSS JOIN LATERAL grest.cip88_pool_key_registration(tm.id) AS r
+      LEFT JOIN public.pool_hash AS ph ON ph.hash_raw = r.pool_id
       LEFT JOIN grest.pool_info_cache AS pic ON pic.pool_hash_id = ph.id
       INNER JOIN public.tx ON tm.tx_id = tx.id
       INNER JOIN public.block AS b ON tx.block_id = b.id
-    WHERE key=867
-      AND (tm.json->>'0') IN ('2','3') -- Filter for records using CIP-0088 version 2 (and placeholder 3)
-      AND (tm.json->'1'->'1'->>0) ='1' -- Filter for Pool ID registrations only
-      AND (tm.json->'1'->'3'->>0) = '2' -- Ensure Signature validation method is CIP-0008
+    WHERE tm.key = 867
   ) AS x
-  WHERE is_valid=true
-    AND length(x.calidus_key)=64
   ORDER BY x.pool_id_bech32, x.calidus_nonce DESC, x.tx_id ASC;
 $$;
 
