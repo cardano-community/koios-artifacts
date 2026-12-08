@@ -1,7 +1,8 @@
 -- What a transaction states is read from its stored bytes (tx_cbor) with pg_cardano's transaction decoder:
--- outputs, inputs, assets, withdrawals, metadata, certificates and votes. db-sync's tables give the rest:
--- where the transaction is on the chain, and what only the chain or Koios knows (asset decimals, the epoch a
--- pool registration takes effect, deposits, what a pointer address points to, script and proposal details).
+-- outputs, inputs, assets, withdrawals, metadata, certificates, votes and the native scripts it carries.
+-- db-sync's tables give the rest: where the transaction is on the chain, and what only the chain or Koios knows
+-- (asset decimals, the epoch a pool registration takes effect, deposits, what a pointer address points to,
+-- which script a redeemer ran, proposal details).
 
 CREATE OR REPLACE FUNCTION grest.tx_info(
   _tx_hashes text [],
@@ -138,8 +139,7 @@ BEGIN
           atx.id                          AS src_tx_id,
           atx.tx_hash_hex                 AS src_tx_hash,
           (o.j ->> 'index')::integer      AS src_index,
-          o.j                             AS utxo,
-          NULL::text                      AS asset_descr
+          o.j                             AS utxo
         FROM _all_tx AS atx
           CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(
             CASE
@@ -157,8 +157,7 @@ BEGIN
           atx.id,
           atx.tx_hash_hex,
           tx_out.index,
-          grest.tx_output_from_tables(atx.id, tx_out.index, _with_bytes),
-          NULL
+          grest.tx_output_from_tables(atx.id, tx_out.index, _with_bytes)
         FROM _all_tx AS atx
           INNER JOIN tx_out ON tx_out.tx_id = atx.id
         WHERE atx.decoded IS NULL
@@ -171,13 +170,11 @@ BEGIN
           1,
           atx.id,
           atx.tx_hash_hex,
-          cto.index,
-          atx.decoded -> 'collateral_return',
-          -- db-sync only keeps a description of its assets
-          REPLACE(cto.multi_assets_descr, 'fromList ', '')
+          (atx.decoded -> 'collateral_return' ->> 'index')::integer,
+          atx.decoded -> 'collateral_return'
         FROM _all_tx AS atx
-          INNER JOIN collateral_tx_out AS cto ON cto.tx_id = atx.id
-        WHERE atx.decoded ? 'collateral_return'
+        WHERE atx.applies
+          AND atx.decoded ? 'collateral_return'
         --
         UNION ALL
         -- inputs, collateral inputs and reference inputs: each is an output of an earlier transaction
@@ -191,8 +188,7 @@ BEGIN
           COALESCE(
             cardano.tx_output(ptc.bytes, (i.j ->> 'index')::integer, _with_bytes),
             grest.tx_output_from_tables(ptx.id, (i.j ->> 'index')::integer, _with_bytes)
-          ),
-          NULL
+          )
         FROM _all_tx AS atx
           CROSS JOIN LATERAL (
             VALUES
@@ -259,7 +255,6 @@ BEGIN
               )
             END,
             'asset_list', CASE
-              WHEN au.kind = 'collateral_output' THEN TO_JSONB(au.asset_descr)
               WHEN _assets IS TRUE THEN COALESCE((
                 SELECT
                   JSONB_AGG(
@@ -423,7 +418,7 @@ BEGIN
                 'info', JSONB_BUILD_OBJECT(
                   'pool_id_bech32', c.j ->> 'pool_id',
                   'pool_id_hex', c.j ->> 'pool_id_hex',
-                  'retiring epoch', c.j -> 'epoch'
+                  'retiring_epoch', c.j -> 'epoch'
                 )
               )
             WHERE cv.cert_type = 'pool_retirement'
@@ -456,32 +451,28 @@ BEGIN
                     CASE WHEN LEFT(c.j ->> 'reward_account_hex', 1) = 'f' THEN _script_header ELSE _key_header END || SUBSTRING(c.j ->> 'reward_account_hex' FROM 3),
                     'hex'
                   )),
-                  'owners', po.owners,
-                  'relays', po.relays,
+                  'owners', COALESCE((
+                    SELECT JSONB_AGG(grest.cip5_hex_to_stake_addr(DECODE(_key_header || h.hash, 'hex')) ORDER BY h.pos)
+                    FROM JSONB_ARRAY_ELEMENTS_TEXT(c.j -> 'owners') WITH ORDINALITY AS h (hash, pos)
+                  ), JSONB_BUILD_ARRAY()),
+                  'relays', COALESCE((
+                    SELECT
+                      JSONB_AGG(
+                        JSONB_BUILD_OBJECT(
+                          'ipv4', r.j ->> 'ipv4',
+                          'ipv6', r.j ->> 'ipv6',
+                          'dns', CASE WHEN r.j ->> 'type' = 'single_host_name' THEN r.j ->> 'dns_name' END,
+                          'srv', CASE WHEN r.j ->> 'type' = 'multi_host_name' THEN r.j ->> 'dns_name' END,
+                          'port', r.j -> 'port'
+                        )
+                        ORDER BY r.pos
+                      )
+                    FROM JSONB_ARRAY_ELEMENTS(c.j -> 'relays') WITH ORDINALITY AS r (j, pos)
+                  ), JSONB_BUILD_ARRAY()),
                   'meta_url', c.j -> 'metadata' ->> 'url',
                   'meta_hash', c.j -> 'metadata' ->> 'hash'
                 )
               )
-            FROM (
-              -- As this function has always returned them: every owner once for each relay, every relay once for
-              -- each owner, and one relay of nulls when the pool has none.
-              SELECT
-                JSONB_AGG(o.stake_address) AS owners,
-                JSONB_AGG(JSONB_BUILD_OBJECT(
-                  'ipv4', r.j ->> 'ipv4',
-                  'ipv6', r.j ->> 'ipv6',
-                  'dns', CASE WHEN r.j ->> 'type' = 'single_host_name' THEN r.j ->> 'dns_name' END,
-                  'srv', CASE WHEN r.j ->> 'type' = 'multi_host_name' THEN r.j ->> 'dns_name' END,
-                  'port', r.j -> 'port'
-                )) AS relays
-              FROM (SELECT 1) AS one
-                LEFT JOIN LATERAL (
-                  SELECT grest.cip5_hex_to_stake_addr(DECODE(_key_header || h.hash, 'hex')) AS stake_address
-                  FROM JSONB_ARRAY_ELEMENTS_TEXT(c.j -> 'owners') AS h (hash)
-                ) AS o ON TRUE
-                LEFT JOIN LATERAL JSONB_ARRAY_ELEMENTS(c.j -> 'relays') AS r (j) ON TRUE
-              WHERE cv.cert_type = 'pool_registration'
-            ) AS po
             WHERE cv.cert_type = 'pool_registration'
             --
             UNION ALL
@@ -497,7 +488,7 @@ BEGIN
                   'drep_hex', c.j -> 'drep_credential' ->> 'hash',
                   'deposit', c.j ->> 'deposit',
                   'meta_url', c.j -> 'anchor' ->> 'url',
-                  'meta_hash', '\x' || (c.j -> 'anchor' ->> 'data_hash')
+                  'meta_hash', c.j -> 'anchor' ->> 'data_hash'
                 )
               )
             WHERE cv.cert_type = 'drep_registration'
@@ -514,7 +505,7 @@ BEGIN
                   'drep_id', c.j -> 'drep_credential' ->> 'id',
                   'drep_hex', c.j -> 'drep_credential' ->> 'hash',
                   'meta_url', c.j -> 'anchor' ->> 'url',
-                  'meta_hash', '\x' || (c.j -> 'anchor' ->> 'data_hash')
+                  'meta_hash', c.j -> 'anchor' ->> 'data_hash'
                 )
               )
             WHERE cv.cert_type = 'drep_update'
@@ -563,7 +554,7 @@ BEGIN
                   'cc_cold_hex', c.j -> 'cold_credential' ->> 'hash',
                   'cc_cold_has_script', c.j -> 'cold_credential' ->> 'type' = 'script',
                   'meta_url', c.j -> 'anchor' ->> 'url',
-                  'meta_hash', '\x' || (c.j -> 'anchor' ->> 'data_hash')
+                  'meta_hash', c.j -> 'anchor' ->> 'data_hash'
                 )
               )
             WHERE cv.cert_type = 'committee_resignation'
@@ -573,56 +564,86 @@ BEGIN
         GROUP BY atx.id
       ),
 
-      -- Protocol parameter proposals are shown as db-sync stores them.
+      -- A protocol parameter update of before the Conway era, as db-sync stores it: one row for each genesis key
+      -- it is proposed for. (A parameter change of the Conway era is a governance action: see proposal_procedures.)
       _all_param_proposals AS (
         SELECT
-          tx_id,
-          JSONB_AGG(data) AS list
-        FROM (
-          SELECT DISTINCT ON (pp.registered_tx_id)
-            -- db-sync stores one row for each genesis key the proposal is made for: the first one is shown
-            pp.registered_tx_id AS tx_id,
+          pp.registered_tx_id AS tx_id,
+          JSONB_AGG(
             JSONB_BUILD_OBJECT(
-              'index', NULL, -- cert_index not stored in param_proposal table
+              'index', NULL, -- an update proposal is not a certificate and has no place among them
               'type', 'param_proposal',
-              'info', JSONB_STRIP_NULLS(TO_JSONB(pp.*)) - array['id','registered_tx_id','epoch_no']
-            ) AS data
-          FROM public.param_proposal AS pp
-            INNER JOIN cost_model AS cm ON cm.id = pp.cost_model_id
-          WHERE _certs IS TRUE
-            AND pp.registered_tx_id = ANY(_tx_id_list)
-          ORDER BY
-            pp.registered_tx_id,
-            pp.id
-        ) AS tmp
-        GROUP BY tx_id
+              'info', JSONB_STRIP_NULLS(
+                TO_JSONB(pp.*) - ARRAY['id', 'registered_tx_id', 'epoch_no']
+                || JSONB_BUILD_OBJECT(
+                  'key', ENCODE(pp.key, 'hex'),
+                  'entropy', ENCODE(pp.entropy, 'hex'),
+                  'cost_model', cm.costs
+                )
+              )
+            )
+            ORDER BY pp.id
+          ) AS list
+        FROM public.param_proposal AS pp
+          LEFT JOIN cost_model AS cm ON cm.id = pp.cost_model_id
+        WHERE _certs IS TRUE
+          AND pp.registered_tx_id = ANY(_tx_id_list)
+          AND pp.key IS NOT NULL
+        GROUP BY pp.registered_tx_id
       ),
 
-      -- db-sync lists a native script with the transaction that first carried it.
+      -- The native scripts a transaction carries: in its witnesses, in its auxiliary data, or as the reference
+      -- script of an output it makes. (db-sync's script table names only the first transaction a script was seen in.)
       _all_native_scripts AS (
         SELECT
-          tx_id,
-          JSONB_AGG(data) AS list
-        FROM (
-          SELECT
-            script.tx_id,
+          ns.tx_id,
+          JSONB_AGG(
             JSONB_BUILD_OBJECT(
-              'script_hash', ENCODE(script.hash, 'hex'),
-              'script_json', script.json
-            ) AS data
-          FROM script
+              'script_hash', ns.script_hash,
+              'script_json', ns.script_json
+            )
+            ORDER BY ns.part, ns.pos
+          ) AS list
+        FROM (
+          SELECT DISTINCT ON (atx.id, n.j ->> 'hash')
+            atx.id AS tx_id,
+            n.j ->> 'hash' AS script_hash,
+            n.j -> 'json' AS script_json,
+            n.part,
+            n.pos
+          FROM _all_tx AS atx
+            CROSS JOIN LATERAL (
+              SELECT 1 AS part, w.pos, w.j
+              FROM JSONB_ARRAY_ELEMENTS(atx.decoded -> 'witnesses' -> 'scripts') WITH ORDINALITY AS w (j, pos)
+              --
+              UNION ALL
+              --
+              SELECT 2, a.pos, a.j
+              FROM JSONB_ARRAY_ELEMENTS(atx.decoded -> 'auxiliary_data' -> 'scripts') WITH ORDINALITY AS a (j, pos)
+              --
+              UNION ALL
+              --
+              SELECT 3, o.pos, o.j -> 'reference_script'
+              FROM JSONB_ARRAY_ELEMENTS(atx.decoded -> 'outputs') WITH ORDINALITY AS o (j, pos)
+              WHERE o.j ? 'reference_script'
+            ) AS n
           WHERE _scripts IS TRUE
-            AND script.tx_id = ANY(_tx_id_list)
-            AND script.type = 'timelock'
-        ) AS tmp
-        GROUP BY tx_id
+            AND atx.applies
+            AND n.j ->> 'type' = 'native'
+          ORDER BY
+            atx.id,
+            n.j ->> 'hash',
+            n.part,
+            n.pos
+        ) AS ns
+        GROUP BY ns.tx_id
       ),
 
       -- Which script a redeemer ran and what it cost is db-sync's reading of the chain.
       _all_plutus_contracts AS (
         SELECT
           tx_id,
-          JSONB_AGG(data) AS list
+          JSONB_AGG(data ORDER BY redeemer_id) AS list
         FROM (
           WITH
             all_redeemers AS (
@@ -649,37 +670,44 @@ BEGIN
                 AND redeemer.tx_id = ANY(_tx_id_list)
             ),
 
-            -- a spending redeemer names its input by position among the inputs in ledger order
+            -- A spending redeemer names its input by position among the inputs the transaction states, in
+            -- ledger order. (db-sync stores no redeemers of a transaction that failed.)
             _all_inputs_sorted AS (
               SELECT
-                ROW_NUMBER () OVER (
-                  PARTITION BY ai.tx_id
-                  ORDER BY ai.spent_tx_hash COLLATE "C", ai.spent_tx_index
+                atx.id AS tx_id,
+                ROW_NUMBER() OVER (
+                  PARTITION BY atx.id
+                  ORDER BY (i.j ->> 'tx_hash') COLLATE "C", (i.j ->> 'index')::integer
                 ) - 1 AS sorted_index,
-                ai.*
-              FROM (
-                SELECT
-                  aus.tx_id,
-                  aus.data ->> 'tx_hash' AS spent_tx_hash,
-                  (aus.data ->> 'tx_index')::integer AS spent_tx_index,
-                  aus.data -> 'payment_addr' ->> 'bech32' AS address,
-                  aus.data ->> 'datum_hash' AS datum_hash
-                FROM _all_utxos_shaped AS aus
-                WHERE aus.kind = 'inputs'
-              ) AS ai
+                i.j ->> 'tx_hash' AS spent_tx_hash,
+                (i.j ->> 'index')::integer AS spent_tx_index
+              FROM _all_tx AS atx
+                CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(atx.decoded -> 'inputs') AS i (j)
+              WHERE _scripts IS TRUE
             ),
 
             spend_redeemers AS (
-              SELECT DISTINCT ON (redeemer.id)
+              SELECT
                 redeemer.id,
-                ais.address,
+                su.utxo ->> 'address' AS address,
                 ais.spent_tx_hash,
                 ais.spent_tx_index,
                 ind.hash AS ind_hash,
                 ind.value AS ind_value
               FROM redeemer
-              INNER JOIN _all_inputs_sorted AS ais ON ais.tx_id = redeemer.tx_id AND ais.sorted_index = redeemer.index
-              INNER JOIN datum AS ind ON ind.hash = DECODE(ais.datum_hash, 'hex')
+                INNER JOIN _all_inputs_sorted AS ais ON ais.tx_id = redeemer.tx_id AND ais.sorted_index = redeemer.index
+                -- the output it spends, read from the transaction that made it
+                LEFT JOIN tx AS ptx ON ptx.hash = DECODE(ais.spent_tx_hash, 'hex')
+                LEFT JOIN tx_cbor AS ptc ON ptc.tx_id = ptx.id
+                CROSS JOIN LATERAL (
+                  SELECT
+                    COALESCE(
+                      cardano.tx_output(ptc.bytes, ais.spent_tx_index),
+                      grest.tx_output_from_tables(ptx.id, ais.spent_tx_index)
+                    ) AS utxo
+                ) AS su
+                -- an output can be locked by a script without carrying a datum
+                LEFT JOIN datum AS ind ON ind.hash = DECODE(su.utxo ->> 'datum_hash', 'hex')
               WHERE _scripts IS TRUE
                 AND redeemer.tx_id = ANY(_tx_id_list)
                 AND redeemer.purpose = 'spend'
@@ -687,6 +715,7 @@ BEGIN
 
           SELECT
             ar.tx_id,
+            ar.id AS redeemer_id,
             JSONB_BUILD_OBJECT(
               'address',
                 CASE
@@ -731,7 +760,9 @@ BEGIN
                       'hash', ENCODE(sr.ind_hash, 'hex'),
                       'value', sr.ind_value
                     )
-                    FROM spend_redeemers AS sr WHERE sr.id = ar.id
+                    FROM spend_redeemers AS sr
+                    WHERE sr.id = ar.id
+                      AND sr.ind_hash IS NOT NULL
                   ) END
               )
             ) AS data
@@ -745,10 +776,11 @@ BEGIN
       _all_proposal_procedures AS (
         SELECT
           tx_id,
-          JSONB_AGG(data) AS list
+          JSONB_AGG(data ORDER BY proposal_index) AS list
         FROM (
           SELECT
             gap.tx_id,
+            gap.index AS proposal_index,
             JSONB_BUILD_OBJECT(
               'index', gap.index,
               'type', gap.type,
@@ -854,7 +886,9 @@ BEGIN
               END,
               'voter', v.j -> 'voter' ->> 'id',
               'voter_hex', v.j -> 'voter' ->> 'hash',
-              'vote', INITCAP(v.j ->> 'vote')
+              'vote', INITCAP(v.j ->> 'vote'),
+              'meta_url', v.j -> 'anchor' ->> 'url',
+              'meta_hash', v.j -> 'anchor' ->> 'data_hash'
             )
             ORDER BY v.pos
           )
