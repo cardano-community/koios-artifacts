@@ -457,6 +457,8 @@ The `tx_info()` function accepts optional boolean parameters:
 
 The decoder reads 1,024 levels of nesting. Below that depth a value is returned as CBOR: `{"cbor": "<hex>"}` in metadata, `{"type": "cbor", "cbor": "<hex>"}` in a native script. This is kept on purpose, also where db-sync's tables hold the full JSON (`script.json`), so that the depth of an answer is bounded.
 
+`tx_info()` is created with `SET plan_cache_mode = force_generic_plan`, so a connection plans its statements once. Without it PostgreSQL plans them again on every call, which for a call of one or a few transactions takes longer than running them.
+
 ---
 
 ## db-scripts

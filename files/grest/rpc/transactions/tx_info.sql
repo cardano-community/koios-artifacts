@@ -47,6 +47,10 @@ RETURNS TABLE (
   proposal_procedures jsonb
 )
 LANGUAGE plpgsql
+-- One plan for every call. Left to choose, PostgreSQL makes a new plan for the hashes of each call, because that
+-- plan looks cheaper to it than the general one, and for a call of one or a few transactions the planning takes
+-- longer than running the plan.
+SET plan_cache_mode = force_generic_plan
 AS $$
 DECLARE
   _tx_hashes_bytea      bytea[];
