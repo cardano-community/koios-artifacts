@@ -438,7 +438,7 @@
                 type: string
                 example: "31235800000"
         param_proposal:
-          description: If not null, the proposed new parameter set
+          description: If not null, the proposed new parameter set. A proposed cost model is given in full as cost_model
           anyOf:
             - type: object
             - type: "null"

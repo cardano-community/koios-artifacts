@@ -574,7 +574,7 @@ BEGIN
               'index', NULL, -- an update proposal is not a certificate and has no place among them
               'type', 'param_proposal',
               'info', JSONB_STRIP_NULLS(
-                TO_JSONB(pp.*) - ARRAY['id', 'registered_tx_id', 'epoch_no']
+                TO_JSONB(pp.*) - ARRAY['id', 'registered_tx_id', 'epoch_no', 'cost_model_id']
                 || JSONB_BUILD_OBJECT(
                   'key', ENCODE(pp.key, 'hex'),
                   'entropy', ENCODE(pp.entropy, 'hex'),
@@ -800,9 +800,13 @@ BEGIN
                     'amount', tw.amount::text
                   ))::jsonb, '[]'::jsonb)
                   FROM public.treasury_withdrawal tw WHERE tw.gov_action_proposal_id = gap.id),
+              -- db-sync's row without its row numbers: a proposed cost model is given itself, not by its id
               'param_proposal', CASE
                 WHEN pp.id IS NULL THEN NULL
-                ELSE ( SELECT JSONB_STRIP_NULLS(TO_JSONB(pp.*)) - array['id','registered_tx_id','epoch_no'] )
+                ELSE JSONB_STRIP_NULLS(
+                  TO_JSONB(pp.*) - ARRAY['id', 'registered_tx_id', 'epoch_no', 'cost_model_id']
+                  || JSONB_BUILD_OBJECT('cost_model', cm.costs)
+                )
               END
             ) AS data
           FROM gov_action_proposal AS gap
