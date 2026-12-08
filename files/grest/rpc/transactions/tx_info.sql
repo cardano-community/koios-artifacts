@@ -1,3 +1,8 @@
+-- What a transaction states is read from its stored bytes (tx_cbor) with pg_cardano's transaction decoder:
+-- outputs, inputs, assets, withdrawals, metadata, certificates and votes. db-sync's tables give the rest:
+-- where the transaction is on the chain, and what only the chain or Koios knows (asset decimals, the epoch a
+-- pool registration takes effect, deposits, what a pointer address points to, script and proposal details).
+
 CREATE OR REPLACE FUNCTION grest.tx_info(
   _tx_hashes text [],
   _inputs boolean DEFAULT false,
@@ -45,6 +50,12 @@ AS $$
 DECLARE
   _tx_hashes_bytea      bytea[];
   _tx_id_list           bigint[];
+  -- bytes of datums and scripts are only returned when both flags ask for them
+  _with_bytes           boolean := (_bytecode IS TRUE AND _scripts IS TRUE);
+  -- first byte (hex) of a stake address on this network, for a key and for a script credential
+  _key_header           text;
+  _script_header        text;
+  _without_bytes        text;
 BEGIN
   -- convert input _tx_hashes array into bytea array
   SELECT INTO _tx_hashes_bytea ARRAY_AGG(hashes_bytea)
@@ -60,13 +71,38 @@ BEGIN
     WHERE tx.hash = ANY(_tx_hashes_bytea)
   ) AS tmp;
 
+  -- A certificate names a credential without a network; db-sync adds the network it runs on.
+  SELECT INTO _key_header, _script_header
+    'e' || net.id,
+    'f' || net.id
+  FROM (
+    SELECT CASE WHEN g.networkid = 'Mainnet' THEN '1' ELSE '0' END AS id
+    FROM grest.genesis AS g
+    LIMIT 1
+  ) AS net;
+  IF _key_header IS NULL THEN
+    RAISE EXCEPTION 'grest.genesis is empty: the network of this instance is not known';
+  END IF;
+
+  -- Only the entries of the genesis block have no bytes. Anything else without them cannot be answered.
+  SELECT INTO _without_bytes ENCODE(tx.hash, 'hex')
+  FROM tx
+    INNER JOIN block AS b ON b.id = tx.block_id
+  WHERE tx.id = ANY(_tx_id_list)
+    AND b.block_no IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM tx_cbor AS tc WHERE tc.tx_id = tx.id)
+  LIMIT 1;
+  IF _without_bytes IS NOT NULL THEN
+    RAISE EXCEPTION 'Transaction % has no stored bytes: tx_info needs tx_cbor enabled in db-sync for the whole chain', _without_bytes;
+  END IF;
+
   RETURN QUERY (
     WITH
       -- limit by last known block, also join with block only once
-      _all_tx AS (
+      _all_tx AS MATERIALIZED (
         SELECT
           tx.id,
-          tx.hash               AS tx_hash,
+          ENCODE(tx.hash, 'hex') AS tx_hash_hex,
           b.hash                AS block_hash,
           b.block_no            AS block_height,
           b.epoch_no            AS epoch_no,
@@ -81,433 +117,470 @@ BEGIN
           tx.deposit,
           tx.invalid_before,
           tx.invalid_hereafter  AS invalid_after,
-          tx.valid_contract
+          tx.valid_contract,
+          -- A transaction that failed phase-2 validation only spent its collateral inputs and created its
+          -- collateral return. That is all db-sync records of it, so it is all that is shown of it.
+          tx.valid_contract     AS applies,
+          cardano.tx_decode(tc.bytes, _with_bytes) AS decoded
         FROM tx
           INNER JOIN block AS b ON tx.block_id = b.id
+          LEFT JOIN tx_cbor AS tc ON tc.tx_id = tx.id
         WHERE tx.id = ANY(_tx_id_list)
       ),
 
-      _all_collateral_inputs AS (
+      -- Every output that is shown, in the decoder's form, with the transaction and place it is shown in.
+      _all_utxos AS (
+        -- outputs
         SELECT
-          collateral_tx_in.tx_in_id           AS tx_id,
-          a.address                           AS payment_addr_bech32,
-          ENCODE(a.payment_cred, 'hex')  AS payment_addr_cred,
-          grest.cip5_hex_to_stake_addr(sa.hash_raw) AS stake_addr,
-          ENCODE(tx.hash, 'hex')              AS tx_hash,
-          tx_out.index                        AS tx_index,
-          tx_out.value::text                  AS value,
-          tx_out.data_hash                    AS datum_hash,
-          (CASE WHEN ma.policy IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'policy_id', ENCODE(ma.policy, 'hex'),
-                'asset_name', ENCODE(ma.name, 'hex'),
-                'fingerprint', ma.fingerprint,
-                'decimals', aic.decimals,
-                'quantity', mto.quantity::text
-              )
+          atx.id                          AS tx_id,
+          'outputs'                       AS kind,
+          o.pos,
+          atx.id                          AS src_tx_id,
+          atx.tx_hash_hex                 AS src_tx_hash,
+          (o.j ->> 'index')::integer      AS src_index,
+          o.j                             AS utxo,
+          NULL::text                      AS asset_descr
+        FROM _all_tx AS atx
+          CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(
+            CASE
+              WHEN atx.applies THEN atx.decoded -> 'outputs'
+              WHEN atx.decoded ? 'collateral_return' THEN JSONB_BUILD_ARRAY(atx.decoded -> 'collateral_return')
             END
-          ) AS asset_list,
-          (CASE WHEN tx_out.inline_datum_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(datum.bytes, 'hex') ELSE NULL END,
-                'value', datum.value
-              )
-            END
-          ) AS inline_datum,
-          (CASE WHEN tx_out.reference_script_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'hash', ENCODE(script.hash, 'hex'),
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(script.bytes, 'hex') ELSE NULL END,
-                'value', script.json,
-                'type', script.type::text,
-                'size', script.serialised_size
-              )
-            END
-          ) AS reference_script
-        FROM collateral_tx_in
-          INNER JOIN tx_out ON tx_out.tx_id = collateral_tx_in.tx_out_id
-            AND tx_out.index = collateral_tx_in.tx_out_index
-          INNER JOIN tx ON tx_out.tx_id = tx.id
-          INNER JOIN address AS a ON a.id = tx_out.address_id
-          LEFT JOIN stake_address AS sa ON tx_out.stake_address_id = sa.id
-          LEFT JOIN ma_tx_out AS mto ON _assets IS TRUE AND mto.tx_out_id = tx_out.id
-          LEFT JOIN multi_asset AS ma ON _assets IS TRUE AND ma.id = mto.ident
-          LEFT JOIN grest.asset_info_cache AS aic ON _assets IS TRUE AND aic.asset_id = ma.id
-          LEFT JOIN datum ON _scripts IS TRUE AND datum.id = tx_out.inline_datum_id
-          LEFT JOIN script ON _scripts IS TRUE AND script.id = tx_out.reference_script_id
-        WHERE
-          (_inputs IS TRUE)
-          AND collateral_tx_in.tx_in_id = ANY(_tx_id_list)
-      ),
-
-      _all_reference_inputs AS (
+          ) WITH ORDINALITY AS o (j, pos)
+        --
+        UNION ALL
+        -- outputs of a transaction without bytes
         SELECT
-          reference_tx_in.tx_in_id            AS tx_id,
-          a.address                           AS payment_addr_bech32,
-          ENCODE(a.payment_cred, 'hex')  AS payment_addr_cred,
-          grest.cip5_hex_to_stake_addr(sa.hash_raw) AS stake_addr,
-          ENCODE(tx.hash, 'hex')              AS tx_hash,
-          tx_out.index                        AS tx_index,
-          tx_out.value::text                  AS value,
-          tx_out.data_hash                    AS datum_hash,
-          (CASE WHEN ma.policy IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'policy_id', ENCODE(ma.policy, 'hex'),
-                'asset_name', ENCODE(ma.name, 'hex'),
-                'fingerprint', ma.fingerprint,
-                'decimals', aic.decimals,
-                'quantity', mto.quantity::text
-              )
-            END
-          ) AS asset_list,
-          (CASE WHEN tx_out.inline_datum_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(datum.bytes, 'hex') ELSE NULL END,
-                'value', datum.value
-              )
-            END
-          ) AS inline_datum,
-          (CASE WHEN tx_out.reference_script_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'hash', ENCODE(script.hash, 'hex'),
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(script.bytes, 'hex') ELSE NULL END,
-                'value', script.json,
-                'type', script.type::text,
-                'size', script.serialised_size
-              )
-            END
-          ) AS reference_script
-        FROM reference_tx_in
-          INNER JOIN tx_out ON tx_out.tx_id = reference_tx_in.tx_out_id
-            AND tx_out.index = reference_tx_in.tx_out_index
-          INNER JOIN tx ON tx_out.tx_id = tx.id
-          INNER JOIN address AS a ON a.id = tx_out.address_id
-          LEFT JOIN stake_address AS sa ON tx_out.stake_address_id = sa.id
-          LEFT JOIN ma_tx_out AS mto ON _assets IS TRUE AND mto.tx_out_id = tx_out.id
-          LEFT JOIN multi_asset AS ma ON _assets IS TRUE AND ma.id = mto.ident
-          LEFT JOIN grest.asset_info_cache AS aic ON _assets IS TRUE AND aic.asset_id = ma.id
-          LEFT JOIN datum ON _scripts IS TRUE AND datum.id = tx_out.inline_datum_id
-          LEFT JOIN script ON _scripts IS TRUE AND script.id = tx_out.reference_script_id
-        WHERE
-          (_inputs IS TRUE)
-          AND reference_tx_in.tx_in_id = ANY(_tx_id_list)
-      ),
-
-      _all_inputs AS (
+          atx.id,
+          'outputs',
+          tx_out.index,
+          atx.id,
+          atx.tx_hash_hex,
+          tx_out.index,
+          grest.tx_output_from_tables(atx.id, tx_out.index, _with_bytes),
+          NULL
+        FROM _all_tx AS atx
+          INNER JOIN tx_out ON tx_out.tx_id = atx.id
+        WHERE atx.decoded IS NULL
+        --
+        UNION ALL
+        -- collateral output: what a valid transaction would have got back had it failed
         SELECT
-          tx_out.consumed_by_tx_id           AS tx_id,
-          a.address                          AS payment_addr_bech32,
-          ENCODE(a.payment_cred, 'hex') AS payment_addr_cred,
-          grest.cip5_hex_to_stake_addr(sa.hash_raw) AS stake_addr,
-          ENCODE(tx.hash, 'hex')             AS tx_hash,
-          tx_out.index                       AS tx_index,
-          tx_out.value::text                 AS value,
-          tx_out.data_hash                   AS datum_hash,
-          (CASE WHEN ma.policy IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'policy_id', ENCODE(ma.policy, 'hex'),
-                'asset_name', ENCODE(ma.name, 'hex'),
-                'fingerprint', ma.fingerprint,
-                'decimals', aic.decimals,
-                'quantity', mto.quantity::text
-              )
-            END
-          ) AS asset_list,
-          (CASE WHEN tx_out.inline_datum_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(datum.bytes, 'hex') ELSE NULL END,
-                'value', datum.value
-              )
-            END
-          ) AS inline_datum,
-          (CASE WHEN tx_out.reference_script_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'hash', ENCODE(script.hash, 'hex'),
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(script.bytes, 'hex') ELSE NULL END,
-                'value', script.json,
-                'type', script.type::text,
-                'size', script.serialised_size
-              )
-            END
-          ) AS reference_script
-        FROM tx_out
-          INNER JOIN tx ON tx_out.tx_id = tx.id
-          INNER JOIN address AS a ON a.id = tx_out.address_id
-          LEFT JOIN stake_address AS sa ON tx_out.stake_address_id = sa.id
-          LEFT JOIN ma_tx_out AS mto ON _assets IS TRUE AND mto.tx_out_id = tx_out.id
-          LEFT JOIN multi_asset AS ma ON _assets IS TRUE AND ma.id = mto.ident
-          LEFT JOIN grest.asset_info_cache AS aic ON _assets IS TRUE AND aic.asset_id = ma.id
-          LEFT JOIN datum ON _scripts IS TRUE AND datum.id = tx_out.inline_datum_id
-          LEFT JOIN script ON _scripts IS TRUE AND script.id = tx_out.reference_script_id
+          atx.id,
+          'collateral_output',
+          1,
+          atx.id,
+          atx.tx_hash_hex,
+          cto.index,
+          atx.decoded -> 'collateral_return',
+          -- db-sync only keeps a description of its assets
+          REPLACE(cto.multi_assets_descr, 'fromList ', '')
+        FROM _all_tx AS atx
+          INNER JOIN collateral_tx_out AS cto ON cto.tx_id = atx.id
+        WHERE atx.decoded ? 'collateral_return'
+        --
+        UNION ALL
+        -- inputs, collateral inputs and reference inputs: each is an output of an earlier transaction
+        SELECT
+          atx.id,
+          l.kind,
+          i.pos,
+          ptx.id,
+          i.j ->> 'tx_hash',
+          (i.j ->> 'index')::integer,
+          COALESCE(
+            cardano.tx_output(ptc.bytes, (i.j ->> 'index')::integer, _with_bytes),
+            grest.tx_output_from_tables(ptx.id, (i.j ->> 'index')::integer, _with_bytes)
+          ),
+          NULL
+        FROM _all_tx AS atx
+          CROSS JOIN LATERAL (
+            VALUES
+            ('inputs', CASE WHEN atx.applies THEN atx.decoded -> 'inputs' ELSE atx.decoded -> 'collateral_inputs' END),
+            ('collateral_inputs', CASE WHEN atx.applies THEN atx.decoded -> 'collateral_inputs' END),
+            ('reference_inputs', CASE WHEN atx.applies THEN atx.decoded -> 'reference_inputs' END)
+          ) AS l (kind, list)
+          CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(l.list) WITH ORDINALITY AS i (j, pos)
+          INNER JOIN tx AS ptx ON ptx.hash = DECODE(i.j ->> 'tx_hash', 'hex')
+          LEFT JOIN tx_cbor AS ptc ON ptc.tx_id = ptx.id
         WHERE _inputs IS TRUE
-          AND tx_out.consumed_by_tx_id = ANY(_tx_id_list)
       ),
 
-      _all_collateral_outputs AS (
+      _all_utxos_shaped AS MATERIALIZED (
         SELECT
-          tx_out.tx_id,
-          a.address                           AS payment_addr_bech32,
-          ENCODE(a.payment_cred, 'hex')  AS payment_addr_cred,
-          grest.cip5_hex_to_stake_addr(sa.hash_raw) AS stake_addr,
-          ENCODE(tx.hash, 'hex')              AS tx_hash,
-          tx_out.index                        AS tx_index,
-          tx_out.value::text                  AS value,
-          tx_out.data_hash                    AS datum_hash,
-          (CASE WHEN tx_out.inline_datum_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(datum.bytes, 'hex') ELSE NULL END,
-                'value', datum.value
+          au.tx_id,
+          au.kind,
+          au.pos,
+          JSONB_BUILD_OBJECT(
+            'payment_addr', JSONB_BUILD_OBJECT(
+              'bech32', au.utxo ->> 'address',
+              'cred', au.utxo -> 'payment_credential' ->> 'hash'
+            ),
+            'stake_addr', CASE
+              -- a pointer address names a registration on the chain, which db-sync has looked up
+              WHEN au.utxo ? 'stake_pointer' AND au.kind = 'collateral_output' THEN (
+                SELECT grest.cip5_hex_to_stake_addr(sa.hash_raw)
+                FROM collateral_tx_out AS cto
+                  INNER JOIN stake_address AS sa ON sa.id = cto.stake_address_id
+                WHERE cto.tx_id = au.src_tx_id
+                  AND cto.index = au.src_index
               )
-            END
-          ) AS inline_datum,
-          (CASE WHEN tx_out.reference_script_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'hash', ENCODE(script.hash, 'hex'),
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(script.bytes, 'hex') ELSE NULL END,
-                'value', script.json,
-                'type', script.type::text,
-                'size', script.serialised_size
+              WHEN au.utxo ? 'stake_pointer' THEN (
+                SELECT grest.cip5_hex_to_stake_addr(sa.hash_raw)
+                FROM tx_out AS pto
+                  INNER JOIN stake_address AS sa ON sa.id = pto.stake_address_id
+                WHERE pto.tx_id = au.src_tx_id
+                  AND pto.index = au.src_index
               )
+              ELSE au.utxo ->> 'stake_address'
+            END,
+            'tx_hash', au.src_tx_hash,
+            'tx_index', au.src_index,
+            'value', au.utxo ->> 'value',
+            'datum_hash', au.utxo ->> 'datum_hash',
+            'inline_datum', CASE WHEN au.utxo ? 'inline_datum' THEN
+              JSONB_BUILD_OBJECT(
+                'bytes', CASE WHEN _with_bytes THEN au.utxo -> 'inline_datum' ->> 'bytes' END,
+                'value', CASE WHEN _scripts IS TRUE THEN au.utxo -> 'inline_datum' -> 'value' END
+              )
+            END,
+            'reference_script', CASE WHEN au.utxo ? 'reference_script' THEN
+              JSONB_BUILD_OBJECT(
+                'hash', CASE WHEN _scripts IS TRUE THEN au.utxo -> 'reference_script' ->> 'hash' END,
+                -- db-sync keeps no bytes of a native script
+                'bytes', CASE WHEN _with_bytes AND au.utxo -> 'reference_script' ->> 'type' != 'native' THEN au.utxo -> 'reference_script' ->> 'bytes' END,
+                'value', CASE WHEN _scripts IS TRUE THEN au.utxo -> 'reference_script' -> 'json' END,
+                'type', CASE
+                  WHEN _scripts IS NOT TRUE THEN NULL
+                  WHEN au.utxo -> 'reference_script' ->> 'type' = 'native' THEN 'timelock'
+                  ELSE 'plutusV' || SUBSTRING(au.utxo -> 'reference_script' ->> 'type' FROM 9)
+                END,
+                'size', CASE WHEN _scripts IS TRUE THEN au.utxo -> 'reference_script' -> 'size' END
+              )
+            END,
+            'asset_list', CASE
+              WHEN au.kind = 'collateral_output' THEN TO_JSONB(au.asset_descr)
+              WHEN _assets IS TRUE THEN COALESCE((
+                SELECT
+                  JSONB_AGG(
+                    JSONB_BUILD_OBJECT(
+                      'policy_id', a.j ->> 'policy_id',
+                      'asset_name', a.j ->> 'asset_name',
+                      'fingerprint', a.j ->> 'fingerprint',
+                      'decimals', aic.decimals,
+                      'quantity', a.j ->> 'quantity'
+                    )
+                    ORDER BY a.pos
+                  )
+                FROM JSONB_ARRAY_ELEMENTS(au.utxo -> 'assets') WITH ORDINALITY AS a (j, pos)
+                  LEFT JOIN multi_asset AS ma ON ma.policy = DECODE(a.j ->> 'policy_id', 'hex') AND ma.name = DECODE(a.j ->> 'asset_name', 'hex')
+                  LEFT JOIN grest.asset_info_cache AS aic ON aic.asset_id = ma.id
+              ), JSONB_BUILD_ARRAY())
+              ELSE JSONB_BUILD_ARRAY()
             END
-          ) AS reference_script,
-          REPLACE(tx_out.multi_assets_descr,'fromList ','')::text AS asset_descr
-        FROM
-          collateral_tx_out AS tx_out
-          INNER JOIN tx ON tx_out.tx_id = tx.id
-          INNER JOIN address AS a ON a.id = tx_out.address_id
-          LEFT JOIN stake_address AS sa ON tx_out.stake_address_id = sa.id
-          LEFT JOIN datum ON _scripts IS TRUE AND datum.id = tx_out.inline_datum_id
-          LEFT JOIN script ON _scripts IS TRUE AND script.id = tx_out.reference_script_id
-        WHERE tx_out.tx_id = ANY(_tx_id_list)
+          ) AS data
+        FROM _all_utxos AS au
       ),
 
-      _all_outputs AS (
+      _all_utxo_lists AS (
         SELECT
-          tx_out.tx_id,
-          a.address                           AS payment_addr_bech32,
-          ENCODE(a.payment_cred, 'hex')  AS payment_addr_cred,
-          grest.cip5_hex_to_stake_addr(sa.hash_raw) AS stake_addr,
-          ENCODE(tx.hash, 'hex')              AS tx_hash,
-          tx_out.index                        AS tx_index,
-          tx_out.value::text                  AS value,
-          tx_out.data_hash                    AS datum_hash,
-          (CASE WHEN ma.policy IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'policy_id', ENCODE(ma.policy, 'hex'),
-                'asset_name', ENCODE(ma.name, 'hex'),
-                'fingerprint', ma.fingerprint,
-                'decimals', aic.decimals,
-                'quantity', mto.quantity::text
-              )
-            END
-          ) AS asset_list,
-          (CASE WHEN tx_out.inline_datum_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(datum.bytes, 'hex') ELSE NULL END,
-                'value', datum.value
-              )
-            END
-          ) AS inline_datum,
-          (CASE WHEN tx_out.reference_script_id IS NULL THEN NULL
-            ELSE
-              JSONB_BUILD_OBJECT(
-                'hash', ENCODE(script.hash, 'hex'),
-                'bytes', CASE WHEN _bytecode IS TRUE THEN ENCODE(script.bytes, 'hex') ELSE NULL END,
-                'value', script.json,
-                'type', script.type::text,
-                'size', script.serialised_size
-              )
-            END
-          ) AS reference_script
-        FROM tx_out
-          INNER JOIN tx ON tx_out.tx_id = tx.id
-          INNER JOIN address AS a ON a.id = tx_out.address_id
-          LEFT JOIN stake_address AS sa ON tx_out.stake_address_id = sa.id
-          LEFT JOIN ma_tx_out AS mto ON _assets IS TRUE AND mto.tx_out_id = tx_out.id
-          LEFT JOIN multi_asset AS ma ON _assets IS TRUE AND ma.id = mto.ident
-          LEFT JOIN grest.asset_info_cache AS aic ON _assets IS TRUE AND aic.asset_id = ma.id
-          LEFT JOIN datum ON _scripts IS TRUE AND datum.id = tx_out.inline_datum_id
-          LEFT JOIN script ON _scripts IS TRUE AND script.id = tx_out.reference_script_id
-        WHERE tx_out.tx_id = ANY(_tx_id_list)
-      ),
-
-      _all_withdrawals AS (
-        SELECT
-          tx_id,
-          JSONB_AGG(data) AS list
-        FROM (
-          SELECT
-            w.tx_id,
-            JSONB_BUILD_OBJECT(
-              'amount', w.amount::text,
-              'stake_addr', grest.cip5_hex_to_stake_addr(sa.hash_raw)
-            ) AS data
-          FROM withdrawal AS w
-            INNER JOIN stake_address AS sa ON w.addr_id = sa.id
-          WHERE _withdrawals IS TRUE
-            AND w.tx_id = ANY(_tx_id_list)
-        ) AS tmp
-        GROUP BY tx_id
-      ),
-
-      _all_mints AS (
-        SELECT
-          tx_id,
-          JSONB_AGG(data) AS list
-        FROM (
-          SELECT
-            mtm.tx_id,
-            JSONB_BUILD_OBJECT(
-              'policy_id', ENCODE(ma.policy, 'hex'),
-              'asset_name', ENCODE(ma.name, 'hex'),
-              'fingerprint', ma.fingerprint,
-              'decimals', COALESCE(aic.decimals, 0),
-              'quantity', mtm.quantity::text
-            ) AS data
-          FROM ma_tx_mint AS mtm
-            INNER JOIN multi_asset AS ma ON ma.id = mtm.ident
-            LEFT JOIN grest.asset_info_cache AS aic ON aic.asset_id = ma.id
-          WHERE _assets IS TRUE
-            AND mtm.tx_id = ANY(_tx_id_list)
-        ) AS tmp
-        GROUP BY tx_id
-      ),
-
-      _all_metadata AS (
-        SELECT
-          tx_id,
-          JSONB_OBJECT_AGG(
-            tm.key::text,
-            tm.json
-          ) AS list
-        FROM tx_metadata AS tm
-        WHERE _metadata IS TRUE
-          AND tm.tx_id = ANY(_tx_id_list)
-        GROUP BY tx_id
+          aus.tx_id,
+          JSONB_AGG(aus.data ORDER BY aus.pos) FILTER (WHERE aus.kind = 'collateral_inputs') AS collateral_inputs,
+          (ARRAY_AGG(aus.data) FILTER (WHERE aus.kind = 'collateral_output'))[1] AS collateral_output,
+          JSONB_AGG(aus.data ORDER BY aus.pos) FILTER (WHERE aus.kind = 'reference_inputs') AS reference_inputs,
+          JSONB_AGG(aus.data ORDER BY aus.pos) FILTER (WHERE aus.kind = 'inputs') AS inputs,
+          JSONB_AGG(aus.data ORDER BY aus.pos) FILTER (WHERE aus.kind = 'outputs') AS outputs
+        FROM _all_utxos_shaped AS aus
+        GROUP BY aus.tx_id
       ),
 
       _all_certs AS (
         SELECT
+          atx.id AS tx_id,
+          JSONB_AGG(r.data ORDER BY c.pos, r.part, r.pos) AS list
+        FROM _all_tx AS atx
+          CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(atx.decoded -> 'certificates') WITH ORDINALITY AS c (j, pos)
+          CROSS JOIN LATERAL (
+            SELECT
+              c.j ->> 'type' AS cert_type,
+              (c.j ->> 'index')::integer AS cert_index,
+              grest.cip5_hex_to_stake_addr(DECODE(
+                CASE WHEN c.j -> 'stake_credential' ->> 'type' = 'script' THEN _script_header ELSE _key_header END || (c.j -> 'stake_credential' ->> 'hash'),
+                'hex'
+              )) AS stake_address
+          ) AS cv
+          -- The rows db-sync makes of one certificate. One that registers and delegates at once gives a row for each.
+          CROSS JOIN LATERAL (
+            SELECT
+              1 AS part,
+              1::bigint AS pos,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'stake_registration',
+                'info', JSONB_BUILD_OBJECT(
+                  'stake_address', cv.stake_address,
+                  -- db-sync fills in the deposit where the certificate does not state it
+                  'deposit', (
+                    SELECT sr.deposit::text
+                    FROM public.stake_registration AS sr
+                    WHERE sr.tx_id = atx.id
+                      AND sr.cert_index = cv.cert_index
+                  )
+                )
+              ) AS data
+            WHERE cv.cert_type IN ('stake_registration', 'stake_registration_delegation', 'vote_registration_delegation', 'stake_vote_registration_delegation')
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'stake_deregistration',
+                'info', JSONB_BUILD_OBJECT(
+                  'stake_address', cv.stake_address
+                )
+              )
+            WHERE cv.cert_type = 'stake_deregistration'
+            --
+            UNION ALL
+            --
+            SELECT
+              2,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'pool_delegation',
+                'info', JSONB_BUILD_OBJECT(
+                  'stake_address', cv.stake_address,
+                  'pool_id_bech32', c.j ->> 'pool_id',
+                  'pool_id_hex', c.j ->> 'pool_id_hex'
+                )
+              )
+            WHERE cv.cert_type IN ('stake_delegation', 'stake_vote_delegation', 'stake_registration_delegation', 'stake_vote_registration_delegation')
+            --
+            UNION ALL
+            --
+            SELECT
+              3,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'vote_delegation',
+                'info', JSONB_BUILD_OBJECT(
+                  'stake_address', cv.stake_address,
+                  'drep_id', COALESCE(c.j -> 'drep' ->> 'id', 'drep_' || (c.j -> 'drep' ->> 'type')),
+                  'drep_hex', c.j -> 'drep' ->> 'hash'
+                )
+              )
+            WHERE cv.cert_type IN ('vote_delegation', 'stake_vote_delegation', 'vote_registration_delegation', 'stake_vote_registration_delegation')
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              m.pos,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', CASE WHEN c.j ->> 'pot' = 'reserves' THEN 'reserve_MIR' ELSE 'treasury_MIR' END,
+                'info', JSONB_BUILD_OBJECT(
+                  'stake_address', grest.cip5_hex_to_stake_addr(DECODE(
+                    CASE WHEN m.j -> 'stake_credential' ->> 'type' = 'script' THEN _script_header ELSE _key_header END || (m.j -> 'stake_credential' ->> 'hash'),
+                    'hex'
+                  )),
+                  'amount', m.j ->> 'amount'
+                )
+              )
+            FROM JSONB_ARRAY_ELEMENTS(c.j -> 'rewards') WITH ORDINALITY AS m (j, pos)
+            WHERE cv.cert_type = 'move_instantaneous_rewards'
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'pot_transfer',
+                -- what leaves the pot the certificate names enters the other one
+                'info', JSONB_BUILD_OBJECT(
+                  'treasury', (CASE WHEN c.j ->> 'pot' = 'treasury' THEN -1 ELSE 1 END * (c.j ->> 'to_other_pot')::numeric)::text,
+                  'reserves', (CASE WHEN c.j ->> 'pot' = 'reserves' THEN -1 ELSE 1 END * (c.j ->> 'to_other_pot')::numeric)::text
+                )
+              )
+            WHERE cv.cert_type = 'move_instantaneous_rewards'
+              AND c.j ? 'to_other_pot'
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'pool_retire',
+                'info', JSONB_BUILD_OBJECT(
+                  'pool_id_bech32', c.j ->> 'pool_id',
+                  'pool_id_hex', c.j ->> 'pool_id_hex',
+                  'retiring epoch', c.j -> 'epoch'
+                )
+              )
+            WHERE cv.cert_type = 'pool_retirement'
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'pool_update',
+                'info', JSONB_BUILD_OBJECT(
+                  'pool_id_bech32', c.j ->> 'pool_id',
+                  'pool_id_hex', c.j ->> 'pool_id_hex',
+                  -- depends on whether the pool was registered before
+                  'active_epoch_no', (
+                    SELECT pu.active_epoch_no
+                    FROM public.pool_update AS pu
+                    WHERE pu.registered_tx_id = atx.id
+                      AND pu.cert_index = cv.cert_index
+                  ),
+                  'vrf_key_hash', c.j ->> 'vrf_key_hash',
+                  -- divided with enough digits to give the same double precision value as db-sync
+                  'margin', ((c.j -> 'margin' ->> 'numerator')::numeric(120, 80) / NULLIF((c.j -> 'margin' ->> 'denominator')::numeric, 0))::double precision,
+                  'fixed_cost', c.j ->> 'cost',
+                  'pledge', c.j ->> 'pledge',
+                  -- db-sync gives the reward account the network it runs on, whatever the certificate says
+                  'reward_addr', grest.cip5_hex_to_stake_addr(DECODE(
+                    CASE WHEN LEFT(c.j ->> 'reward_account_hex', 1) = 'f' THEN _script_header ELSE _key_header END || SUBSTRING(c.j ->> 'reward_account_hex' FROM 3),
+                    'hex'
+                  )),
+                  'owners', po.owners,
+                  'relays', po.relays,
+                  'meta_url', c.j -> 'metadata' ->> 'url',
+                  'meta_hash', c.j -> 'metadata' ->> 'hash'
+                )
+              )
+            FROM (
+              -- As this function has always returned them: every owner once for each relay, every relay once for
+              -- each owner, and one relay of nulls when the pool has none.
+              SELECT
+                JSONB_AGG(o.stake_address) AS owners,
+                JSONB_AGG(JSONB_BUILD_OBJECT(
+                  'ipv4', r.j ->> 'ipv4',
+                  'ipv6', r.j ->> 'ipv6',
+                  'dns', CASE WHEN r.j ->> 'type' = 'single_host_name' THEN r.j ->> 'dns_name' END,
+                  'srv', CASE WHEN r.j ->> 'type' = 'multi_host_name' THEN r.j ->> 'dns_name' END,
+                  'port', r.j -> 'port'
+                )) AS relays
+              FROM (SELECT 1) AS one
+                LEFT JOIN LATERAL (
+                  SELECT grest.cip5_hex_to_stake_addr(DECODE(_key_header || h.hash, 'hex')) AS stake_address
+                  FROM JSONB_ARRAY_ELEMENTS_TEXT(c.j -> 'owners') AS h (hash)
+                ) AS o ON TRUE
+                LEFT JOIN LATERAL JSONB_ARRAY_ELEMENTS(c.j -> 'relays') AS r (j) ON TRUE
+              WHERE cv.cert_type = 'pool_registration'
+            ) AS po
+            WHERE cv.cert_type = 'pool_registration'
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'drep_registration',
+                'info', JSONB_BUILD_OBJECT(
+                  'drep_id', c.j -> 'drep_credential' ->> 'id',
+                  'drep_hex', c.j -> 'drep_credential' ->> 'hash',
+                  'deposit', c.j ->> 'deposit',
+                  'meta_url', c.j -> 'anchor' ->> 'url',
+                  'meta_hash', '\x' || (c.j -> 'anchor' ->> 'data_hash')
+                )
+              )
+            WHERE cv.cert_type = 'drep_registration'
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'drep_update',
+                'info', JSONB_BUILD_OBJECT(
+                  'drep_id', c.j -> 'drep_credential' ->> 'id',
+                  'drep_hex', c.j -> 'drep_credential' ->> 'hash',
+                  'meta_url', c.j -> 'anchor' ->> 'url',
+                  'meta_hash', '\x' || (c.j -> 'anchor' ->> 'data_hash')
+                )
+              )
+            WHERE cv.cert_type = 'drep_update'
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'drep_retire',
+                'info', JSONB_BUILD_OBJECT(
+                  'drep_id', c.j -> 'drep_credential' ->> 'id',
+                  'drep_hex', c.j -> 'drep_credential' ->> 'hash'
+                )
+              )
+            WHERE cv.cert_type = 'drep_deregistration'
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'committee_hot_auth',
+                'info', JSONB_BUILD_OBJECT(
+                  'cc_cold_hex', c.j -> 'cold_credential' ->> 'hash',
+                  'cc_cold_has_script', c.j -> 'cold_credential' ->> 'type' = 'script',
+                  'cc_hot_hex', c.j -> 'hot_credential' ->> 'hash',
+                  'cc_hot_has_script', c.j -> 'hot_credential' ->> 'type' = 'script'
+                )
+              )
+            WHERE cv.cert_type = 'committee_authorization'
+            --
+            UNION ALL
+            --
+            SELECT
+              1,
+              1,
+              JSONB_BUILD_OBJECT(
+                'index', cv.cert_index,
+                'type', 'committee_resign',
+                'info', JSONB_BUILD_OBJECT(
+                  'cc_cold_hex', c.j -> 'cold_credential' ->> 'hash',
+                  'cc_cold_has_script', c.j -> 'cold_credential' ->> 'type' = 'script',
+                  'meta_url', c.j -> 'anchor' ->> 'url',
+                  'meta_hash', '\x' || (c.j -> 'anchor' ->> 'data_hash')
+                )
+              )
+            WHERE cv.cert_type = 'committee_resignation'
+          ) AS r
+        WHERE _certs IS TRUE
+          AND atx.applies
+        GROUP BY atx.id
+      ),
+
+      -- Protocol parameter proposals are shown as db-sync stores them.
+      _all_param_proposals AS (
+        SELECT
           tx_id,
           JSONB_AGG(data) AS list
         FROM (
-          SELECT
-            sr.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', sr.cert_index,
-              'type', 'stake_registration',
-              'info', JSONB_BUILD_OBJECT(
-                'stake_address', grest.cip5_hex_to_stake_addr(sa.hash_raw),
-                'deposit', sr.deposit::text
-              )
-            ) AS data
-          FROM public.stake_registration AS sr
-            INNER JOIN public.stake_address AS sa ON sa.id = sr.addr_id
-          WHERE _certs IS TRUE
-            AND sr.tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            sd.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', sd.cert_index,
-              'type', 'stake_deregistration',
-              'info', JSONB_BUILD_OBJECT(
-                'stake_address', grest.cip5_hex_to_stake_addr(sa.hash_raw)
-              )
-            ) AS data
-          FROM public.stake_deregistration AS sd
-            INNER JOIN public.stake_address AS sa ON sa.id = sd.addr_id
-          WHERE _certs IS TRUE
-            AND sd.tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            d.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', d.cert_index,
-              'type', 'pool_delegation',
-              'info', JSONB_BUILD_OBJECT(
-                'stake_address', grest.cip5_hex_to_stake_addr(sa.hash_raw),
-                'pool_id_bech32', cardano.bech32_encode('pool', ph.hash_raw),
-                'pool_id_hex', ENCODE(ph.hash_raw, 'hex')
-              )
-            ) AS data
-          FROM public.delegation AS d
-            INNER JOIN public.stake_address AS sa ON sa.id = d.addr_id
-            INNER JOIN public.pool_hash AS ph ON ph.id = d.pool_hash_id
-          WHERE _certs IS TRUE
-            AND d.tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            t.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', t.cert_index,
-              'type', 'treasury_MIR',
-              'info', JSONB_BUILD_OBJECT(
-                'stake_address', grest.cip5_hex_to_stake_addr(sa.hash_raw),
-                'amount', t.amount::text
-              )
-            ) AS data
-          FROM public.treasury AS t
-            INNER JOIN public.stake_address AS sa ON sa.id = t.addr_id
-          WHERE _certs IS TRUE
-            AND t.tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            r.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', r.cert_index,
-              'type', 'reserve_MIR',
-              'info', JSONB_BUILD_OBJECT(
-                'stake_address', grest.cip5_hex_to_stake_addr(sa.hash_raw),
-                'amount', r.amount::text
-              )
-            ) AS data
-          FROM public.reserve AS r
-            INNER JOIN public.stake_address AS sa ON sa.id = r.addr_id
-          WHERE _certs IS TRUE
-            AND r.tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            pt.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', pt.cert_index,
-              'type', 'pot_transfer',
-              'info', JSONB_BUILD_OBJECT(
-                'treasury', pt.treasury::text,
-                'reserves', pt.reserves::text
-              )
-            ) AS data
-          FROM public.pot_transfer AS pt
-          WHERE _certs IS TRUE
-            AND pt.tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
           SELECT DISTINCT ON (pp.registered_tx_id)
-            -- SELECT DISTINCT below because there are multiple entries for each signing key of a given transaction
+            -- db-sync stores one row for each genesis key the proposal is made for: the first one is shown
             pp.registered_tx_id AS tx_id,
             JSONB_BUILD_OBJECT(
               'index', NULL, -- cert_index not stored in param_proposal table
@@ -518,192 +591,14 @@ BEGIN
             INNER JOIN cost_model AS cm ON cm.id = pp.cost_model_id
           WHERE _certs IS TRUE
             AND pp.registered_tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            pr.announced_tx_id AS tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', pr.cert_index,
-              'type', 'pool_retire',
-              'info', JSONB_BUILD_OBJECT(
-                'pool_id_bech32', cardano.bech32_encode('pool', ph.hash_raw),
-                'pool_id_hex', ENCODE(ph.hash_raw, 'hex'),
-                'retiring epoch', pr.retiring_epoch
-              )
-            ) AS data
-          FROM public.pool_retire AS pr
-            INNER JOIN public.pool_hash AS ph ON ph.id = pr.hash_id
-          WHERE _certs IS TRUE
-            AND pr.announced_tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            pu.registered_tx_id AS tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', pu.cert_index,
-              'type', 'pool_update',
-              'info', JSONB_BUILD_OBJECT(
-                'pool_id_bech32', cardano.bech32_encode('pool', ph.hash_raw),
-                'pool_id_hex', ENCODE(ph.hash_raw, 'hex'),
-                'active_epoch_no', pu.active_epoch_no,
-                'vrf_key_hash', ENCODE(pu.vrf_key_hash, 'hex'),
-                'margin', pu.margin,
-                'fixed_cost', pu.fixed_cost::text,
-                'pledge', pu.pledge::text,
-                'reward_addr', grest.cip5_hex_to_stake_addr(sa.hash_raw),
-                'owners', JSONB_AGG(po.stake_address),
-                'relays', JSONB_AGG(JSONB_BUILD_OBJECT (
-                  'ipv4', pr.ipv4,
-                  'ipv6', pr.ipv6,
-                  'dns', pr.dns_name,
-                  'srv', pr.dns_srv_name,
-                  'port', pr.port
-                )),
-                'meta_url', pmr.url,
-                'meta_hash', ENCODE(pmr.hash, 'hex')
-              )
-            ) AS data
-          FROM public.pool_update AS pu
-            LEFT JOIN public.pool_hash AS ph ON pu.hash_id = ph.id
-            LEFT JOIN public.stake_address AS sa ON pu.reward_addr_id = sa.id
-            LEFT JOIN (
-                SELECT po1.pool_update_id, grest.cip5_hex_to_stake_addr(sa1.hash_raw) AS stake_address
-                FROM public.pool_owner AS po1
-                  LEFT JOIN public.stake_address AS sa1 ON sa1.id = po1.addr_id
-              ) AS po ON pu.id = po.pool_update_id
-            LEFT JOIN public.pool_relay AS pr ON pu.id = pr.update_id
-            LEFT JOIN public.pool_metadata_ref AS pmr ON pu.meta_id = pmr.id
-          WHERE _certs IS TRUE
-            AND pu.registered_tx_id = ANY(_tx_id_list)
-          GROUP BY pu.registered_tx_id, pu.cert_index, ph.hash_raw, pu.active_epoch_no, pu.vrf_key_hash, pu.margin, pu.fixed_cost, pu.pledge, sa.hash_raw, pmr.url, pmr.hash
-          --
-          UNION ALL
-          --
-          SELECT
-            dv.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', dv.cert_index,
-              'type', 'vote_delegation',
-              'info', JSONB_BUILD_OBJECT(
-                'stake_address', grest.cip5_hex_to_stake_addr(sa.hash_raw),
-                'drep_id', COALESCE(grest.cip129_hex_to_drep_id(dh.raw, dh.has_script), dh.view::text),
-                'drep_hex', ENCODE(dh.raw, 'hex')
-              )
-            ) AS data
-          FROM public.delegation_vote AS dv
-            INNER JOIN public.drep_hash AS dh ON dh.id = dv.drep_hash_id
-            INNER JOIN public.stake_address AS sa ON sa.id = dv.addr_id
-          WHERE _certs IS TRUE
-            AND dv.tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            dr.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', dr.cert_index,
-              'type', 'drep_registration',
-              'info', JSONB_BUILD_OBJECT(
-                'drep_id', grest.cip129_hex_to_drep_id(dh.raw, dh.has_script),
-                'drep_hex', ENCODE(dh.raw, 'hex'),
-                'deposit', dr.deposit::text,
-                'meta_url', va.url,
-                'meta_hash', va.data_hash
-              )
-            ) AS data
-          FROM public.drep_registration AS dr
-            INNER JOIN public.drep_hash AS dh ON dh.id = dr.drep_hash_id
-            LEFT JOIN public.voting_anchor AS va ON va.id = dr.voting_anchor_id
-          WHERE _certs IS TRUE
-            AND dr.tx_id = ANY(_tx_id_list)
-            AND dr.deposit IS NOT NULL
-            AND dr.deposit >= 0
-          --
-          UNION ALL
-          --
-          SELECT
-            dr.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', dr.cert_index,
-              'type', 'drep_update',
-              'info', JSONB_BUILD_OBJECT(
-                'drep_id', grest.cip129_hex_to_drep_id(dh.raw, dh.has_script),
-                'drep_hex', ENCODE(dh.raw, 'hex'),
-                'meta_url', va.url,
-                'meta_hash', va.data_hash
-              )
-            ) AS data
-          FROM public.drep_registration AS dr
-            INNER JOIN public.drep_hash AS dh ON dh.id = dr.drep_hash_id
-            LEFT JOIN public.voting_anchor AS va ON va.id = dr.voting_anchor_id
-          WHERE _certs IS TRUE
-            AND dr.tx_id = ANY(_tx_id_list)
-            AND dr.deposit IS NULL
-          --
-          UNION ALL
-          --
-          SELECT
-            dr.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', dr.cert_index,
-              'type', 'drep_retire',
-              'info', JSONB_BUILD_OBJECT(
-                'drep_id', grest.cip129_hex_to_drep_id(dh.raw, dh.has_script),
-                'drep_hex', ENCODE(dh.raw, 'hex')
-              )
-            ) AS data
-          FROM public.drep_registration AS dr
-            INNER JOIN public.drep_hash AS dh ON dh.id = dr.drep_hash_id
-          WHERE _certs IS TRUE
-            AND dr.tx_id = ANY(_tx_id_list)
-            AND dr.deposit IS NOT NULL
-            AND dr.deposit < 0
-          --
-          UNION ALL
-          --
-          SELECT
-            cr.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', cr.cert_index,
-              'type', 'committee_hot_auth',
-              'info', JSONB_BUILD_OBJECT(
-                'cc_cold_hex', ENCODE(ch_cold.raw, 'hex'),
-                'cc_cold_has_script', ch_cold.has_script,
-                'cc_hot_hex', ENCODE(ch_hot.raw, 'hex'),
-                'cc_hot_has_script', ch_hot.has_script
-              )
-            ) AS data
-          FROM public.committee_registration AS cr
-            INNER JOIN public.committee_hash AS ch_cold ON ch_cold.id = cr.cold_key_id
-            INNER JOIN public.committee_hash AS ch_hot ON ch_hot.id = cr.hot_key_id
-          WHERE _certs IS TRUE
-            AND cr.tx_id = ANY(_tx_id_list)
-          --
-          UNION ALL
-          --
-          SELECT
-            cdr.tx_id,
-            JSONB_BUILD_OBJECT(
-              'index', cdr.cert_index,
-              'type', 'committee_resign',
-              'info', JSONB_BUILD_OBJECT(
-                'cc_cold_hex', ENCODE(ch.raw, 'hex'),
-                'cc_cold_has_script', ch.has_script,
-                'meta_url', va.url,
-                'meta_hash', va.data_hash
-              )
-            ) AS data
-          FROM public.committee_de_registration AS cdr
-            INNER JOIN public.committee_hash AS ch ON ch.id = cdr.cold_key_id
-            LEFT JOIN public.voting_anchor AS va ON va.id = cdr.voting_anchor_id
-          WHERE _certs IS TRUE
-            AND cdr.tx_id = ANY(_tx_id_list)
+          ORDER BY
+            pp.registered_tx_id,
+            pp.id
         ) AS tmp
         GROUP BY tx_id
       ),
 
+      -- db-sync lists a native script with the transaction that first carried it.
       _all_native_scripts AS (
         SELECT
           tx_id,
@@ -723,6 +618,7 @@ BEGIN
         GROUP BY tx_id
       ),
 
+      -- Which script a redeemer ran and what it cost is db-sync's reading of the chain.
       _all_plutus_contracts AS (
         SELECT
           tx_id,
@@ -753,35 +649,37 @@ BEGIN
                 AND redeemer.tx_id = ANY(_tx_id_list)
             ),
 
+            -- a spending redeemer names its input by position among the inputs in ledger order
             _all_inputs_sorted AS (
               SELECT
                 ROW_NUMBER () OVER (
                   PARTITION BY ai.tx_id
-                  ORDER BY ai.tx_hash, ai.tx_index
+                  ORDER BY ai.spent_tx_hash COLLATE "C", ai.spent_tx_index
                 ) - 1 AS sorted_index,
                 ai.*
               FROM (
-                SELECT DISTINCT ON (_ai.tx_hash, _ai.tx_index)
-                  _ai.tx_id,
-                  _ai.tx_hash,
-                  _ai.tx_index,
-                  _ai.payment_addr_bech32 as address,
-                  _ai.datum_hash
-                from _all_inputs as _ai
-              ) as ai
+                SELECT
+                  aus.tx_id,
+                  aus.data ->> 'tx_hash' AS spent_tx_hash,
+                  (aus.data ->> 'tx_index')::integer AS spent_tx_index,
+                  aus.data -> 'payment_addr' ->> 'bech32' AS address,
+                  aus.data ->> 'datum_hash' AS datum_hash
+                FROM _all_utxos_shaped AS aus
+                WHERE aus.kind = 'inputs'
+              ) AS ai
             ),
 
             spend_redeemers AS (
               SELECT DISTINCT ON (redeemer.id)
                 redeemer.id,
                 ais.address,
-                ais.tx_hash,
-                ais.tx_index,
+                ais.spent_tx_hash,
+                ais.spent_tx_index,
                 ind.hash AS ind_hash,
                 ind.value AS ind_value
               FROM redeemer
               INNER JOIN _all_inputs_sorted AS ais ON ais.tx_id = redeemer.tx_id AND ais.sorted_index = redeemer.index
-              INNER JOIN datum AS ind ON ind.hash = ais.datum_hash
+              INNER JOIN datum AS ind ON ind.hash = DECODE(ais.datum_hash, 'hex')
               WHERE _scripts IS TRUE
                 AND redeemer.tx_id = ANY(_tx_id_list)
                 AND redeemer.purpose = 'spend'
@@ -800,8 +698,8 @@ BEGIN
                   WHEN ar.purpose = 'spend' THEN
                     (
                       SELECT JSONB_BUILD_OBJECT(
-                        'tx_hash', sr.tx_hash,
-                        'tx_index', sr.tx_index
+                        'tx_hash', sr.spent_tx_hash,
+                        'tx_index', sr.spent_tx_index
                       )
                       FROM spend_redeemers AS sr
                       WHERE sr.id = ar.id
@@ -843,33 +741,7 @@ BEGIN
         GROUP BY tx_id
       ),
 
-      _all_voting_procedures AS (
-        SELECT
-          tx_id,
-          JSONB_AGG(data) AS list
-        FROM (
-          SELECT
-            vp.tx_id,
-            JSONB_BUILD_OBJECT(
-              'proposal_tx_hash', ENCODE(tx.hash, 'hex'),
-              'proposal_index', gap.index,
-              'voter_role', vp.voter_role,
-              'voter', COALESCE(grest.cip129_hex_to_drep_id(dh.raw, dh.has_script), dh.view::text, grest.cip129_hex_to_cc_hot(ch.raw, ch.has_script), cardano.bech32_encode('pool', ph.hash_raw)),
-              'voter_hex', COALESCE(ENCODE(ch.raw, 'hex'), ENCODE(dh.raw, 'hex'), ENCODE(ph.hash_raw, 'hex')),
-              'vote', vp.vote
-            ) AS data
-          FROM voting_procedure AS vp
-            INNER JOIN public.gov_action_proposal AS gap ON vp.gov_action_proposal_id = gap.id
-            INNER JOIN public.tx ON gap.tx_id = tx.id
-            LEFT JOIN public.drep_hash AS dh ON vp.drep_voter = dh.id
-            LEFT JOIN public.pool_hash AS ph ON vp.pool_voter = ph.id
-            LEFT JOIN public.committee_hash AS ch ON vp.committee_voter = ch.id
-          WHERE _governance IS TRUE
-            AND vp.tx_id = ANY(_tx_id_list)
-        ) AS tmp
-        GROUP BY tx_id
-      ),
-
+      -- What a proposal is described as, when it expires and its parameters are db-sync's own.
       _all_proposal_procedures AS (
         SELECT
           tx_id,
@@ -886,7 +758,7 @@ BEGIN
               'expiration', gap.expiration,
               'meta_url', va.url,
               'meta_hash', ENCODE(va.data_hash, 'hex'),
-              'withdrawal', 
+              'withdrawal',
                   (SELECT COALESCE(JSON_AGG(JSONB_BUILD_OBJECT(
                     'stake_address', (
                       SELECT grest.cip5_hex_to_stake_addr(sa2.hash_raw)
@@ -913,7 +785,7 @@ BEGIN
       )
 
     SELECT
-      ENCODE(atx.tx_hash, 'hex'),
+      atx.tx_hash_hex,
       ENCODE(atx.block_hash, 'hex'),
       atx.block_height,
       atx.epoch_no,
@@ -929,129 +801,75 @@ BEGIN
       atx.invalid_before::text,
       atx.invalid_after::text,
       atx.valid_contract,
+      COALESCE(aul.collateral_inputs, JSONB_BUILD_ARRAY()),
+      aul.collateral_output,
+      COALESCE(aul.reference_inputs, JSONB_BUILD_ARRAY()),
+      COALESCE(aul.inputs, JSONB_BUILD_ARRAY()),
+      COALESCE(aul.outputs, JSONB_BUILD_ARRAY()),
       COALESCE((
-        SELECT JSONB_AGG(tx_collateral_inputs)
-        FROM (
-          SELECT
-            JSONB_BUILD_OBJECT(
-              'payment_addr', JSONB_BUILD_OBJECT(
-                'bech32', payment_addr_bech32,
-                'cred', payment_addr_cred
-              ),
-              'stake_addr', stake_addr,
-              'tx_hash', aci.tx_hash,
-              'tx_index', tx_index,
-              'value', value,
-              'datum_hash', ENCODE(datum_hash, 'hex'),
-              'inline_datum', inline_datum,
-              'reference_script', reference_script,
-              'asset_list', COALESCE(JSONB_AGG(asset_list) FILTER (WHERE asset_list IS NOT NULL), JSONB_BUILD_ARRAY())
-            ) AS tx_collateral_inputs
-          FROM _all_collateral_inputs AS aci
-          WHERE (_inputs IS TRUE) AND aci.tx_id = atx.id
-          GROUP BY payment_addr_bech32, payment_addr_cred, stake_addr, aci.tx_hash, tx_index, value, datum_hash, inline_datum, reference_script
-        ) AS tmp
-      ), JSONB_BUILD_ARRAY()),
-      (
         SELECT
-          JSONB_BUILD_OBJECT(
-            'payment_addr', JSONB_BUILD_OBJECT(
-              'bech32', payment_addr_bech32,
-              'cred', payment_addr_cred
-            ),
-            'stake_addr', stake_addr,
-            'tx_hash', aco.tx_hash,
-            'tx_index', tx_index,
-            'value', value,
-            'datum_hash', ENCODE(datum_hash, 'hex'),
-            'inline_datum', inline_datum,
-            'reference_script', reference_script,
-            'asset_list', asset_descr
-          ) AS tx_collateral_outputs
-        FROM _all_collateral_outputs AS aco
-        WHERE aco.tx_id = atx.id
-        GROUP BY payment_addr_bech32, payment_addr_cred, stake_addr, aco.tx_hash, tx_index, value, datum_hash, inline_datum, reference_script, asset_descr
-        LIMIT 1 -- there can only be one collateral output
-      ),
-      COALESCE((
-        SELECT JSONB_AGG(tx_reference_inputs)
-        FROM (
-          SELECT
+          JSONB_AGG(
             JSONB_BUILD_OBJECT(
-              'payment_addr', JSONB_BUILD_OBJECT(
-                'bech32', payment_addr_bech32,
-                'cred', payment_addr_cred
-              ),
-              'stake_addr', stake_addr,
-              'tx_hash', ari.tx_hash,
-              'tx_index', tx_index,
-              'value', value,
-              'datum_hash', ENCODE(datum_hash, 'hex'),
-              'inline_datum', inline_datum,
-              'reference_script', reference_script,
-              'asset_list', COALESCE(JSONB_AGG(asset_list) FILTER (WHERE asset_list IS NOT NULL), JSONB_BUILD_ARRAY())
-            ) AS tx_reference_inputs
-          FROM _all_reference_inputs AS ari
-          WHERE (_inputs IS TRUE) AND ari.tx_id = atx.id
-          GROUP BY payment_addr_bech32, payment_addr_cred, stake_addr, ari.tx_hash, tx_index, value, datum_hash, inline_datum, reference_script
-        ) AS tmp
+              'amount', w.j ->> 'amount',
+              'stake_addr', w.j ->> 'reward_account'
+            )
+            ORDER BY w.pos
+          )
+        FROM JSONB_ARRAY_ELEMENTS(atx.decoded -> 'withdrawals') WITH ORDINALITY AS w (j, pos)
+        WHERE _withdrawals IS TRUE
+          AND atx.applies
       ), JSONB_BUILD_ARRAY()),
       COALESCE((
-        SELECT JSONB_AGG(tx_inputs)
-        FROM (
-          SELECT
+        SELECT
+          JSONB_AGG(
             JSONB_BUILD_OBJECT(
-              'payment_addr', JSONB_BUILD_OBJECT(
-                'bech32', payment_addr_bech32,
-                'cred', payment_addr_cred
-              ),
-              'stake_addr', stake_addr,
-              'tx_hash', ai.tx_hash,
-              'tx_index', tx_index,
-              'value', value,
-              'datum_hash', ENCODE(datum_hash, 'hex'),
-              'inline_datum', inline_datum,
-              'reference_script', reference_script,
-              'asset_list', COALESCE(JSONB_AGG(asset_list) FILTER (WHERE asset_list IS NOT NULL), JSONB_BUILD_ARRAY())
-            ) AS tx_inputs
-          FROM _all_inputs AS ai
-          WHERE _inputs IS TRUE AND ai.tx_id = atx.id
-          GROUP BY payment_addr_bech32, payment_addr_cred, stake_addr, ai.tx_hash, tx_index, value, datum_hash, inline_datum, reference_script
-        ) AS tmp
+              'policy_id', m.j ->> 'policy_id',
+              'asset_name', m.j ->> 'asset_name',
+              'fingerprint', m.j ->> 'fingerprint',
+              'decimals', COALESCE(aic.decimals, 0),
+              'quantity', m.j ->> 'quantity'
+            )
+            ORDER BY m.pos
+          )
+        FROM JSONB_ARRAY_ELEMENTS(atx.decoded -> 'mint') WITH ORDINALITY AS m (j, pos)
+          LEFT JOIN multi_asset AS ma ON ma.policy = DECODE(m.j ->> 'policy_id', 'hex') AND ma.name = DECODE(m.j ->> 'asset_name', 'hex')
+          LEFT JOIN grest.asset_info_cache AS aic ON aic.asset_id = ma.id
+        WHERE _assets IS TRUE
+          AND atx.applies
       ), JSONB_BUILD_ARRAY()),
+      CASE WHEN _metadata IS TRUE AND atx.applies THEN NULLIF(atx.decoded -> 'auxiliary_data' -> 'metadata', '{}'::jsonb) END,
+      COALESCE(ac.list, JSONB_BUILD_ARRAY()) || COALESCE(app.list, JSONB_BUILD_ARRAY()),
+      COALESCE(ans.list, JSONB_BUILD_ARRAY()),
+      COALESCE(apc.list, JSONB_BUILD_ARRAY()),
       COALESCE((
-        SELECT JSONB_AGG(tx_outputs)
-        FROM (
-          SELECT
+        SELECT
+          JSONB_AGG(
             JSONB_BUILD_OBJECT(
-              'payment_addr', JSONB_BUILD_OBJECT(
-                'bech32', payment_addr_bech32,
-                'cred', payment_addr_cred
-              ),
-              'stake_addr', stake_addr,
-              'tx_hash', ao.tx_hash,
-              'tx_index', tx_index,
-              'value', value,
-              'datum_hash', ENCODE(datum_hash, 'hex'),
-              'inline_datum', inline_datum,
-              'reference_script', reference_script,
-              'asset_list', COALESCE(JSONB_AGG(asset_list) FILTER (WHERE asset_list IS NOT NULL), JSONB_BUILD_ARRAY())
-            ) AS tx_outputs
-          FROM _all_outputs AS ao
-          WHERE ao.tx_id = atx.id
-          GROUP BY payment_addr_bech32, payment_addr_cred, stake_addr, ao.tx_hash, tx_index, value, datum_hash, inline_datum, reference_script
-        ) AS tmp
+              'proposal_tx_hash', v.j -> 'gov_action' ->> 'tx_hash',
+              'proposal_index', v.j -> 'gov_action' -> 'index',
+              'voter_role', CASE v.j -> 'voter' ->> 'role'
+                WHEN 'constitutional_committee' THEN 'ConstitutionalCommittee'
+                WHEN 'drep' THEN 'DRep'
+                WHEN 'stake_pool' THEN 'SPO'
+              END,
+              'voter', v.j -> 'voter' ->> 'id',
+              'voter_hex', v.j -> 'voter' ->> 'hash',
+              'vote', INITCAP(v.j ->> 'vote')
+            )
+            ORDER BY v.pos
+          )
+        FROM JSONB_ARRAY_ELEMENTS(atx.decoded -> 'voting_procedures') WITH ORDINALITY AS v (j, pos)
+        WHERE _governance IS TRUE
+          AND atx.applies
       ), JSONB_BUILD_ARRAY()),
-      COALESCE((SELECT aw.list FROM _all_withdrawals AS aw WHERE _withdrawals IS TRUE AND aw.tx_id = atx.id), JSONB_BUILD_ARRAY()),
-      COALESCE((SELECT ami.list FROM _all_mints AS ami WHERE _assets IS TRUE AND ami.tx_id = atx.id), JSONB_BUILD_ARRAY()),
-      COALESCE((SELECT ame.list FROM _all_metadata AS ame WHERE _metadata IS TRUE AND ame.tx_id = atx.id), NULL),
-      COALESCE((SELECT ac.list FROM _all_certs AS ac WHERE _certs IS TRUE AND ac.tx_id = atx.id), JSONB_BUILD_ARRAY()),
-      COALESCE((SELECT ans.list FROM _all_native_scripts AS ans WHERE _scripts IS TRUE AND ans.tx_id = atx.id), JSONB_BUILD_ARRAY()),
-      COALESCE((SELECT apc.list FROM _all_plutus_contracts AS apc WHERE _scripts IS TRUE AND apc.tx_id = atx.id), JSONB_BUILD_ARRAY()),
-      COALESCE((SELECT avp.list FROM _all_voting_procedures AS avp WHERE _governance IS TRUE AND avp.tx_id = atx.id), JSONB_BUILD_ARRAY()),
-      COALESCE((SELECT app.list FROM _all_proposal_procedures AS app WHERE _governance IS TRUE AND app.tx_id = atx.id), JSONB_BUILD_ARRAY())
+      COALESCE(apr.list, JSONB_BUILD_ARRAY())
     FROM _all_tx AS atx
-    WHERE atx.id = ANY(_tx_id_list)
+      LEFT JOIN _all_utxo_lists AS aul ON aul.tx_id = atx.id
+      LEFT JOIN _all_certs AS ac ON ac.tx_id = atx.id
+      LEFT JOIN _all_param_proposals AS app ON app.tx_id = atx.id
+      LEFT JOIN _all_native_scripts AS ans ON ans.tx_id = atx.id
+      LEFT JOIN _all_plutus_contracts AS apc ON apc.tx_id = atx.id
+      LEFT JOIN _all_proposal_procedures AS apr ON apr.tx_id = atx.id
   );
 
 END;

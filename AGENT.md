@@ -106,6 +106,7 @@ Asset name labeling standard for NFT/FT classification.
 | `grest.is_dangling_delegation()` | Checks if delegation is invalidated by pool retirement |
 | `grest.has_security_param()` | Validates gov action contains security parameters |
 | `grest.pg_cardano_version()` | Returns pg_cardano extension version |
+| `grest.tx_output_from_tables()` | Returns an output from db-sync tables in the decoder's form, for transactions without stored bytes |
 ```
 
 ---
@@ -451,6 +452,8 @@ The `tx_info()` function accepts optional boolean parameters:
 - `_scripts`: Include scripts
 - `_bytecode`: Include Plutus bytecode
 - `_governance`: Include governance votes
+
+`tx_info()` reads what a transaction states (outputs, inputs, assets, withdrawals, metadata, certificates, votes) from its stored bytes in `tx_cbor`, with the transaction decoder of pg_cardano 1.3.0 or newer (`cardano.tx_decode`, `cardano.tx_output`). The rest comes from db-sync's tables. db-sync has to run with `tx_cbor` enabled for the whole chain; only the entries of the genesis block have no bytes.
 
 ---
 
