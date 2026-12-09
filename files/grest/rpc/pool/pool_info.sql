@@ -8,6 +8,8 @@ RETURNS TABLE (
   fixed_cost text,
   pledge text,
   deposit text,
+  bls_key text,
+  bls_key_pop text,
   reward_addr varchar,
   reward_addr_delegated_drep text,
   owners varchar [],
@@ -67,7 +69,10 @@ BEGIN
       pu.margin,
       pu.fixed_cost::text,
       pu.pledge::text,
-      pu.deposit::text,
+      pool_reg_data.deposit::text,
+      -- from the current registration only: re-registering without a BLS key removes it
+      ENCODE(pu.bls_key, 'hex') AS bls_key,
+      ENCODE(pu.bls_key_pop, 'hex') AS bls_key_pop,
       grest.cip5_hex_to_stake_addr(sa.hash_raw)::varchar AS reward_addr,
       COALESCE(grest.cip129_hex_to_drep_id(dh.raw, dh.has_script), dh.view::text) AS reward_addr_delegated_drep,
       ARRAY(
@@ -89,7 +94,7 @@ BEGIN
       ) AS relays,
       pmr.url AS meta_url,
       ENCODE(pmr.hash,'hex') AS meta_hash,
-      ocpd.json,
+      pom.meta_json,
       api.pool_status,
       api.retiring_epoch,
       ENCODE(block_data.op_cert::bytea, 'hex'),
@@ -105,13 +110,22 @@ BEGIN
     FROM _all_pool_info AS api
     LEFT JOIN public.pool_hash AS ph ON ph.id = api.pool_hash_id
     LEFT JOIN public.pool_update AS pu ON pu.id = api.update_id
+    LEFT JOIN LATERAL (
+      SELECT pu_reg.deposit
+        FROM public.pool_update AS pu_reg
+        WHERE pu_reg.hash_id = api.pool_hash_id
+          AND pu_reg.deposit IS NOT NULL
+          AND pu_reg.id <= api.update_id
+        ORDER BY pu_reg.id DESC
+        LIMIT 1
+    ) AS pool_reg_data ON TRUE
     LEFT JOIN public.stake_address AS sa ON pu.reward_addr_id = sa.id
     LEFT JOIN delegation_vote AS dv on dv.addr_id = sa.id
 	    AND NOT EXISTS (SELECT 1 FROM delegation_vote dv2 WHERE dv2.addr_id = sa.id AND dv2.tx_id > dv.tx_id)
 	  LEFT JOIN drep_hash AS dh ON dh.id = dv.drep_hash_id
 	        -- could add this condition too since delegations elsewhere are meaningless: and dh.view like 'drep_always%'
     LEFT JOIN public.pool_metadata_ref AS pmr ON pmr.id = api.meta_id
-    LEFT JOIN public.off_chain_pool_data AS ocpd ON api.meta_id = ocpd.pmr_id
+    LEFT JOIN grest.pool_offchain_metadata AS pom ON pom.pool_id = api.pool_hash_id
     LEFT JOIN public.pool_stat AS pst ON pst.pool_hash_id = api.pool_hash_id AND pst.epoch_no = _epoch_no
     LEFT JOIN LATERAL (
       SELECT
