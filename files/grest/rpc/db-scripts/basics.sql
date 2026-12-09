@@ -32,6 +32,18 @@ EXCEPTION
 END;
 $$;
 
+-- GREST_OWNER ROLE --
+-- Least-privilege role used by the koios-pool-meta-fetcher Go daemon to write to
+-- grest-owned tables (e.g. grest.pool_offchain_metadata). Does NOT log in.
+DO $$
+BEGIN
+  CREATE ROLE grest_owner NOLOGIN;
+EXCEPTION
+  WHEN DUPLICATE_OBJECT THEN
+    RAISE NOTICE 'grest_owner exists, skipping...';
+END
+$$;
+
 GRANT USAGE ON SCHEMA public TO authenticator, web_anon;
 GRANT USAGE ON SCHEMA grest TO authenticator, web_anon;
 GRANT USAGE ON SCHEMA grestv0 TO authenticator, web_anon;
@@ -80,7 +92,9 @@ CREATE TABLE grest.genesis (
   slotlength varchar,
   maxkesrevolutions varchar,
   securityparam varchar,
-  alonzogenesis varchar
+  alonzogenesis varchar,
+  conwaygenesis varchar,
+  dijkstragenesis varchar
 );
 
 -- Era mapping TABLE --
@@ -112,7 +126,10 @@ VALUES
 ('Goguen', 'Babbage', 8, 0, 'Praos', 'Ouroboros Praos', 'Valentine HF'),
 ('Voltaire', 'Conway', 9, 0, 'Praos', 'Ouroboros Genesis/Praos', 'Chang HF'),
 ('Voltaire', 'Conway', 10, 0, 'Praos', 'Ouroboros Genesis/Praos', 'Plomin HF'),
-('Voltaire', 'Conway', 11, 0, 'Praos', 'Ouroboros Genesis/Praos', 'Van Rossem HF');
+('Voltaire', 'Conway', 11, 0, 'Praos', 'Ouroboros Genesis/Praos', 'Van Rossem HF'),
+('Basho', 'Dijkstra', 12, 0, 'Leios', 'Ouroboros Linear Leios', 'Dijkstra HF'),
+('Basho', 'Dijkstra', 13, 0, 'Peras', 'Ouroboros Peras', 'Peras Activation') -- placeholder
+;
 
 -- POOL_GROUPS TABLE --
 DROP TABLE IF EXISTS grest.pool_groups;
@@ -144,7 +161,7 @@ BEGIN
       ),
       E'\n'
     )
-  FROM 
+  FROM
     pg_proc
   WHERE
     pronamespace = 'grest'::regnamespace  -- schema name here
@@ -153,7 +170,7 @@ BEGIN
   IF _sql IS NOT NULL THEN
     RAISE NOTICE '%', _sql; -- debug
     EXECUTE _sql;
-  ELSE 
+  ELSE
     RAISE NOTICE 'No fuctions found in schema %', quote_ident('grest');
   END IF;
 END
@@ -171,6 +188,8 @@ BEGIN
   END LOOP;
 END
 $$;
+
+GRANT USAGE ON SCHEMA grest TO grest_owner;
 
 -- HELPER FUNCTIONS --
 CREATE FUNCTION grest.get_query_pids_partial_match(_query text)

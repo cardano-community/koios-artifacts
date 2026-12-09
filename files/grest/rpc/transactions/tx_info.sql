@@ -3,6 +3,8 @@
 -- db-sync's tables give the rest: where the transaction is on the chain, and what only the chain or Koios knows
 -- (asset decimals, the epoch a pool registration takes effect, deposits, what a pointer address points to,
 -- which script a redeemer ran, proposal details).
+-- The Dijkstra lists (direct deposits, account balance intervals, guards and required guards) are db-sync's rows
+-- too: no chain has Dijkstra transactions yet to check a reading of them from the bytes against.
 
 CREATE OR REPLACE FUNCTION grest.tx_info(
   _tx_hashes text [],
@@ -17,6 +19,7 @@ CREATE OR REPLACE FUNCTION grest.tx_info(
 )
 RETURNS TABLE (
   tx_hash text,
+  parent_tx_hash text,
   block_hash text,
   block_height word31type,
   epoch_no word31type,
@@ -32,17 +35,22 @@ RETURNS TABLE (
   invalid_before text,
   invalid_after text,
   valid_contract boolean,
+  sub_tx_hashes jsonb,
   collateral_inputs jsonb,
   collateral_output jsonb,
   reference_inputs jsonb,
   inputs jsonb,
   outputs jsonb,
   withdrawals jsonb,
+  direct_deposits jsonb,
+  account_balance_intervals jsonb,
   assets_minted jsonb,
   metadata jsonb,
   certificates jsonb,
   native_scripts jsonb,
   plutus_contracts jsonb,
+  guards jsonb,
+  required_guards jsonb,
   voting_procedures jsonb,
   proposal_procedures jsonb
 )
@@ -108,6 +116,7 @@ BEGIN
         SELECT
           tx.id,
           ENCODE(tx.hash, 'hex') AS tx_hash_hex,
+          parent_tx.hash        AS parent_tx_hash,
           b.hash                AS block_hash,
           b.block_no            AS block_height,
           b.epoch_no            AS epoch_no,
@@ -130,6 +139,8 @@ BEGIN
         FROM tx
           INNER JOIN block AS b ON tx.block_id = b.id
           LEFT JOIN tx_cbor AS tc ON tc.tx_id = tx.id
+          -- Dijkstra sub-transactions (CIP-118) point at the top-level transaction that carries them
+          LEFT JOIN tx AS parent_tx ON parent_tx.id = tx.parent_tx_id
         WHERE tx.id = ANY(_tx_id_list)
       ),
 
@@ -291,6 +302,45 @@ BEGIN
           JSONB_AGG(aus.data ORDER BY aus.pos) FILTER (WHERE aus.kind = 'outputs') AS outputs
         FROM _all_utxos_shaped AS aus
         GROUP BY aus.tx_id
+      ),
+
+      -- Dijkstra (CIP-159): lovelace paid straight into an account, with no output
+      _all_direct_deposits AS (
+        SELECT
+          dd.tx_id,
+          JSONB_AGG(
+            JSONB_BUILD_OBJECT(
+              'amount', dd.amount::text,
+              'stake_addr', grest.cip5_hex_to_stake_addr(sa.hash_raw)
+            )
+            ORDER BY dd.id
+          ) AS list
+        FROM direct_deposit AS dd
+          INNER JOIN stake_address AS sa ON dd.addr_id = sa.id
+        WHERE _withdrawals IS TRUE
+          AND dd.tx_id = ANY(_tx_id_list)
+        GROUP BY dd.tx_id
+      ),
+
+      -- Dijkstra (CIP-159): balance ranges an account had to be in for the transaction to be valid
+      _all_account_balance_intervals AS (
+        SELECT
+          abi.tx_id,
+          JSONB_AGG(
+            JSONB_BUILD_OBJECT(
+              'stake_addr', grest.cip5_hex_to_stake_addr(sa.hash_raw),
+              'starting', abi.starting,
+              'lower_bound', abi.lower_bound::text,
+              'upper_bound', abi.upper_bound::text,
+              'exact_value', abi.exact_value::text
+            )
+            ORDER BY abi.id
+          ) AS list
+        FROM tx_account_balance_interval AS abi
+          INNER JOIN stake_address AS sa ON abi.addr_id = sa.id
+        WHERE _withdrawals IS TRUE
+          AND abi.tx_id = ANY(_tx_id_list)
+        GROUP BY abi.tx_id
       ),
 
       _all_certs AS (
@@ -474,7 +524,10 @@ BEGIN
                     FROM JSONB_ARRAY_ELEMENTS(c.j -> 'relays') WITH ORDINALITY AS r (j, pos)
                   ), JSONB_BUILD_ARRAY()),
                   'meta_url', c.j -> 'metadata' ->> 'url',
-                  'meta_hash', c.j -> 'metadata' ->> 'hash'
+                  'meta_hash', c.j -> 'metadata' ->> 'hash',
+                  -- Dijkstra: the BLS key a registration may declare, with its proof of possession
+                  'bls_key', c.j -> 'bls_key' ->> 'public_key',
+                  'bls_key_pop', c.j -> 'bls_key' ->> 'possession_proof'
                 )
               )
             WHERE cv.cert_type = 'pool_registration'
@@ -776,6 +829,66 @@ BEGIN
         GROUP BY tx_id
       ),
 
+      -- Dijkstra (CIP-112): credentials that authorised this body, with the redeemer of a Plutus guard
+      _all_guards AS (
+        SELECT
+          g.tx_id,
+          JSONB_AGG(
+            JSONB_BUILD_OBJECT(
+              'index', g.index,
+              'credential', ENCODE(g.credential, 'hex'),
+              'has_script', g.has_script,
+              'redeemer', CASE WHEN r.id IS NULL THEN NULL
+                ELSE JSONB_BUILD_OBJECT(
+                  'fee', r.fee::text,
+                  'unit', JSONB_BUILD_OBJECT(
+                    'steps', r.unit_steps::text,
+                    'mem', r.unit_mem::text
+                  ),
+                  'datum', JSONB_BUILD_OBJECT(
+                    'hash', ENCODE(rd.hash, 'hex'),
+                    'value', rd.value
+                  )
+                )
+              END
+            )
+            ORDER BY g.index
+          ) AS list
+        FROM tx_guard AS g
+          -- compared as text, so that the function also runs where the purpose type has no such value
+          LEFT JOIN redeemer AS r ON r.tx_id = g.tx_id
+            AND r.purpose::text = 'guard'
+            AND r.index = g.index
+          LEFT JOIN redeemer_data AS rd ON rd.id = r.redeemer_data_id
+        WHERE _scripts IS TRUE
+          AND g.tx_id = ANY(_tx_id_list)
+        GROUP BY g.tx_id
+      ),
+
+      -- Dijkstra (CIP-112): credentials this body requires among the top-level transaction's guards
+      _all_required_guards AS (
+        SELECT
+          rg.tx_id,
+          JSONB_AGG(
+            JSONB_BUILD_OBJECT(
+              'credential', ENCODE(rg.credential, 'hex'),
+              'has_script', rg.has_script,
+              'datum', CASE WHEN d.id IS NULL THEN NULL
+                ELSE JSONB_BUILD_OBJECT(
+                  'hash', ENCODE(d.hash, 'hex'),
+                  'value', d.value
+                )
+              END
+            )
+            ORDER BY rg.id
+          ) AS list
+        FROM tx_required_guard AS rg
+          LEFT JOIN datum AS d ON d.id = rg.data_id
+        WHERE _scripts IS TRUE
+          AND rg.tx_id = ANY(_tx_id_list)
+        GROUP BY rg.tx_id
+      ),
+
       -- What a proposal is described as, when it expires and its parameters are db-sync's own.
       _all_proposal_procedures AS (
         SELECT
@@ -826,6 +939,7 @@ BEGIN
 
     SELECT
       atx.tx_hash_hex,
+      ENCODE(atx.parent_tx_hash, 'hex'),
       ENCODE(atx.block_hash, 'hex'),
       atx.block_height,
       atx.epoch_no,
@@ -841,6 +955,12 @@ BEGIN
       atx.invalid_before::text,
       atx.invalid_after::text,
       atx.valid_contract,
+      -- in ledger order, which is also the order db-sync inserts them
+      COALESCE((
+        SELECT JSONB_AGG(ENCODE(stx.hash, 'hex') ORDER BY stx.id)
+        FROM tx AS stx
+        WHERE stx.parent_tx_id = atx.id
+      ), JSONB_BUILD_ARRAY()),
       COALESCE(aul.collateral_inputs, JSONB_BUILD_ARRAY()),
       aul.collateral_output,
       COALESCE(aul.reference_inputs, JSONB_BUILD_ARRAY()),
@@ -859,6 +979,8 @@ BEGIN
         WHERE _withdrawals IS TRUE
           AND atx.applies
       ), JSONB_BUILD_ARRAY()),
+      COALESCE(adep.list, JSONB_BUILD_ARRAY()),
+      COALESCE(aabi.list, JSONB_BUILD_ARRAY()),
       COALESCE((
         SELECT
           JSONB_AGG(
@@ -881,6 +1003,8 @@ BEGIN
       COALESCE(ac.list, JSONB_BUILD_ARRAY()) || COALESCE(app.list, JSONB_BUILD_ARRAY()),
       COALESCE(ans.list, JSONB_BUILD_ARRAY()),
       COALESCE(apc.list, JSONB_BUILD_ARRAY()),
+      COALESCE(ag.list, JSONB_BUILD_ARRAY()),
+      COALESCE(arg.list, JSONB_BUILD_ARRAY()),
       COALESCE((
         SELECT
           JSONB_AGG(
@@ -907,10 +1031,14 @@ BEGIN
       COALESCE(apr.list, JSONB_BUILD_ARRAY())
     FROM _all_tx AS atx
       LEFT JOIN _all_utxo_lists AS aul ON aul.tx_id = atx.id
+      LEFT JOIN _all_direct_deposits AS adep ON adep.tx_id = atx.id
+      LEFT JOIN _all_account_balance_intervals AS aabi ON aabi.tx_id = atx.id
       LEFT JOIN _all_certs AS ac ON ac.tx_id = atx.id
       LEFT JOIN _all_param_proposals AS app ON app.tx_id = atx.id
       LEFT JOIN _all_native_scripts AS ans ON ans.tx_id = atx.id
       LEFT JOIN _all_plutus_contracts AS apc ON apc.tx_id = atx.id
+      LEFT JOIN _all_guards AS ag ON ag.tx_id = atx.id
+      LEFT JOIN _all_required_guards AS arg ON arg.tx_id = atx.id
       LEFT JOIN _all_proposal_procedures AS apr ON apr.tx_id = atx.id
   );
 
