@@ -27,7 +27,7 @@ BEGIN
            FROM tx t 
            WHERE t.block_id = b.id
       )
-    ORDER BY id LIMIT 1
+    ORDER BY block_no LIMIT 1
   );
 
   RETURN QUERY
