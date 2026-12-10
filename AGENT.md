@@ -106,6 +106,7 @@ Asset name labeling standard for NFT/FT classification.
 | `grest.is_dangling_delegation()` | Checks if delegation is invalidated by pool retirement |
 | `grest.has_security_param()` | Validates gov action contains security parameters |
 | `grest.pg_cardano_version()` | Returns pg_cardano extension version |
+| `grest.tx_output_from_tables()` | Returns an output from db-sync tables in the decoder's form, for transactions without stored bytes |
 ```
 
 ---
@@ -453,6 +454,12 @@ The `tx_info()` function accepts optional boolean parameters:
 - `_scripts`: Include scripts
 - `_bytecode`: Include Plutus bytecode
 - `_governance`: Include governance votes
+
+`tx_info()` reads what a transaction states (outputs, inputs, assets, withdrawals, metadata, certificates, votes, native scripts) from its stored bytes in `tx_cbor`, with the transaction decoder of pg_cardano 1.3.0 or newer (`cardano.tx_decode`, `cardano.tx_output`). The rest comes from db-sync's tables, also the Dijkstra lists (`direct_deposits`, `account_balance_intervals`, `guards`, `required_guards`) and the links of a batch (`parent_tx_hash`, `sub_tx_hashes`). A sub-transaction is decoded from its own row in `tx_cbor`. db-sync has to run with `tx_cbor` enabled for the whole chain; only the entries of the genesis block have no bytes.
+
+The decoder reads 1,024 levels of nesting. Below that depth a value is returned as CBOR: `{"cbor": "<hex>"}` in metadata, `{"type": "cbor", "cbor": "<hex>"}` in a native script. This is kept on purpose, also where db-sync's tables hold the full JSON (`script.json`), so that the depth of an answer is bounded.
+
+`tx_info()` is created with `SET plan_cache_mode = force_generic_plan`, so a connection plans its statements once. Without it PostgreSQL plans them again on every call, which for a call of one or a few transactions takes longer than running them.
 
 ---
 

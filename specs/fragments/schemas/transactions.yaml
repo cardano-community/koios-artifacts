@@ -102,8 +102,7 @@
               reference_script:
                 $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/reference_script"
               asset_list:
-                type: array
-                description: Brief asset description from ledger
+                $ref: "#/components/schemas/utxo_infos/items/properties/asset_list"
         reference_inputs:
           description: An array of reference inputs. A reference input allows looking at an output without spending it. (CIP-31)
           anyOf:
@@ -269,7 +268,9 @@
                 description: Quantity of minted assets (negative on burn)
                 example: "1"
         metadata:
-          $ref: "#/components/schemas/tx_metadata/items/properties/metadata"
+          allOf:
+            - $ref: "#/components/schemas/tx_metadata/items/properties/metadata"
+          description: 'A JSON array containing details about metadata within transaction. A value nested deeper than 1,024 levels is returned as CBOR below that depth - {"cbor": "<hex>"}'
         certificates:
           anyOf:
             - type: array
@@ -301,14 +302,14 @@
           anyOf:
             - type: array
             - type: "null"
-          description: Native scripts present in a transaction (if any)
+          description: Native scripts the transaction carries (if any) - in its witnesses, in its auxiliary data, or as the reference script of an output it creates
           items:
             properties:
               script_hash:
                 $ref: "#/components/schemas/script_info/items/properties/script_hash"
               script_json:
                 type: object
-                description: JSON representation of the timelock script (null for other script types)
+                description: 'JSON representation of the timelock script (null for other script types). A script nested deeper than 1,024 levels is returned as CBOR below that depth - {"type": "cbor", "cbor": "<hex>"}'
                 example:
                   {
                     "type": "all",
@@ -455,6 +456,10 @@
                 $ref: "#/components/schemas/proposal_votes/items/properties/voter_hex"
               vote:
                 $ref: "#/components/schemas/drep_votes/items/properties/vote"
+              meta_url:
+                $ref: "#/components/schemas/drep_metadata/items/properties/meta_url"
+              meta_hash:
+                $ref: "#/components/schemas/drep_metadata/items/properties/meta_hash"
         proposal_procedures:
           anyOf:
             - type: array

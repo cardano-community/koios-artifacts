@@ -61,9 +61,13 @@ AS $$
         ))::jsonb, '[]'::jsonb)
         FROM public.treasury_withdrawal tw WHERE tw.gov_action_proposal_id = gap.id
     ) AS withdrawal,
+    -- db-sync's row without its row numbers: a proposed cost model is given itself, not by its id
     CASE
       WHEN pp.id IS NULL THEN NULL
-      ELSE ( SELECT JSONB_STRIP_NULLS(TO_JSONB(pp.*)) - array['id','registered_tx_id','epoch_no'] )
+      ELSE JSONB_STRIP_NULLS(
+        TO_JSONB(pp.*) - ARRAY['id', 'registered_tx_id', 'epoch_no', 'cost_model_id']
+        || JSONB_BUILD_OBJECT('cost_model', cm.costs)
+      )
     END AS param_proposal
   FROM public.gov_action_proposal AS gap
     INNER JOIN public.tx ON gap.tx_id = tx.id
