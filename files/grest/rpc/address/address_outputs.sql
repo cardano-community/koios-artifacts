@@ -51,7 +51,7 @@ BEGIN
       INNER JOIN public.tx ON tx.id = txo.tx_id
       INNER JOIN public.block AS b ON b.id = tx.block_id
     WHERE a.address = ANY(_addresses)
-      AND tx.id > _tx_id_min
+      AND txo.tx_id >= _tx_id_min
     ORDER BY b.block_no DESC
     ;
 END;
