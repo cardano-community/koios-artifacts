@@ -24,7 +24,7 @@ BEGIN
            FROM tx t 
            WHERE t.block_id = b.id
       )
-    ORDER BY id LIMIT 1
+    ORDER BY block_no LIMIT 1
   );
 
   SELECT INTO _stake_address_id id FROM stake_address WHERE hash_raw = (SELECT cardano.bech32_decode_data(_stake_address));

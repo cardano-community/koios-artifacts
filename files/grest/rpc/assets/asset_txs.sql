@@ -31,27 +31,25 @@ BEGIN
 
   RETURN QUERY
     SELECT
-      ENCODE(tx_hashes.hash, 'hex') AS tx_hash,
-      tx_hashes.epoch_no,
-      tx_hashes.block_no,
-      EXTRACT(EPOCH FROM tx_hashes.time)::integer
+      ENCODE(tx.hash, 'hex') AS tx_hash,
+      b.epoch_no,
+      b.block_no AS block_height,
+      EXTRACT(EPOCH FROM b.time)::integer AS block_time
     FROM (
-      SELECT DISTINCT ON (tx.id)
-        tx.hash,
-        block.epoch_no,
-        block.block_no,
-        block.time
+      SELECT txo.tx_id
       FROM ma_tx_out AS mto
-      LEFT JOIN ma_tx_mint AS mtm ON mto.ident = mtm.ident
       INNER JOIN tx_out AS txo ON txo.id = mto.tx_out_id
-      INNER JOIN tx ON tx.id = txo.tx_id OR tx.id = mtm.tx_id
-      INNER JOIN block ON block.id = tx.block_id
-      WHERE
-        mto.ident = _asset_id
-        AND block.block_no >= _after_block_height
+      WHERE mto.ident = _asset_id
         AND (_history = TRUE OR txo.consumed_by_tx_id IS NULL)
-      ORDER BY tx.id DESC, txo.index
-    ) AS tx_hashes ORDER BY tx_hashes.block_no DESC;
+      UNION
+      SELECT mtm.tx_id
+      FROM ma_tx_mint AS mtm
+      WHERE mtm.ident = _asset_id
+    ) AS asset_txs
+    INNER JOIN tx ON tx.id = asset_txs.tx_id
+    INNER JOIN block AS b ON b.id = tx.block_id
+    WHERE b.block_no >= _after_block_height
+    ORDER BY b.block_no DESC, tx.id DESC;
 END;
 $$;
 
