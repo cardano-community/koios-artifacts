@@ -17,3 +17,7 @@ CREATE INDEX IF NOT EXISTS idx_voting_procedure_committee_voter ON public.voting
 CREATE INDEX IF NOT EXISTS idx_voting_procedure_gov_action_proposal_id ON public.voting_procedure USING btree (gov_action_proposal_id);
 
 CREATE INDEX IF NOT EXISTS idx_delegation_vote_tx_id ON public.delegation_vote USING btree (tx_id);
+
+CREATE INDEX IF NOT EXISTS idx_tx_out_address_id_tx_id ON public.tx_out USING btree (address_id, tx_id);
+CREATE INDEX IF NOT EXISTS idx_tx_out_address_id_consumed_by_tx_id ON public.tx_out USING btree (address_id, consumed_by_tx_id) WHERE consumed_by_tx_id IS NOT NULL;
+DROP INDEX IF EXISTS idx_tx_out_address_id;
