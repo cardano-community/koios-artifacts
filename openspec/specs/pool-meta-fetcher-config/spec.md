@@ -32,7 +32,7 @@ The following top-level keys SHALL be required (no defaults — must be set expl
 | Key | Type | Description |
 |---|---|---|
 | `database_url` | string | PostgreSQL connection string (URL or libpq form). Used by both `pgxpool` and `golang-migrate`. |
-| `network_name` | enum | One of `mainnet`, `preprod`, `preview`, `sanchonet`. Used only for logging context. |
+| `network_name` | enum | One of `mainnet`, `preprod`, `preview`, `dijkstra`. Used only for logging context. |
 
 A config missing either SHALL cause the daemon to exit with code 2 within 1 second.
 
@@ -356,7 +356,7 @@ The daemon SHALL use the standard library `log/slog` package.
 The daemon SHALL validate the config at startup. Validation rules (full list):
 
 1. `database_url` is non-empty and parseable by `pgxpool.ParseConfig`.
-2. `network_name ∈ {mainnet, preprod, preview, sanchonet}`.
+2. `network_name ∈ {mainnet, preprod, preview, dijkstra}`.
 3. `fetch.poll.poll_interval_seconds > 0`.
 4. `fetch.poll.min_poll_interval_seconds > 0` AND `<= poll_interval_seconds`.
 4a. `fetch.poll.failed_pool_retry_seconds > 0` AND `<= poll_interval_seconds`.

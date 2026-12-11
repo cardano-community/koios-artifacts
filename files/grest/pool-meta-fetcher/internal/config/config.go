@@ -60,15 +60,15 @@ func Load(path string, logger *slog.Logger) (*Config, error) {
 type NetworkName string
 
 const (
-	NetworkMainnet   NetworkName = "mainnet"
-	NetworkPreprod   NetworkName = "preprod"
-	NetworkPreview   NetworkName = "preview"
-	NetworkSanchonet NetworkName = "sanchonet"
+	NetworkMainnet  NetworkName = "mainnet"
+	NetworkPreprod  NetworkName = "preprod"
+	NetworkPreview  NetworkName = "preview"
+	NetworkDijkstra NetworkName = "dijkstra"
 )
 
 func (n NetworkName) Valid() bool {
 	return slices.Contains([]NetworkName{
-		NetworkMainnet, NetworkPreprod, NetworkPreview, NetworkSanchonet,
+		NetworkMainnet, NetworkPreprod, NetworkPreview, NetworkDijkstra,
 	}, n)
 }
 
@@ -410,12 +410,8 @@ var configRules = []configRule{
 			return &ValidationError{Field: "database_url", Value: "", Reason: "required"}
 		}
 		// Accept both URL and libpq forms. URL must parse; libpq must contain
-		// host= and dbname=.
+		// host= and dbname=. An empty URL host means the default Unix socket.
 		if u, err := url.Parse(c.DatabaseURL); err == nil && u.Scheme != "" {
-			if u.Host == "" {
-				return &ValidationError{Field: "database_url", Value: c.DatabaseURL,
-					Reason: "URL form must include a host"}
-			}
 			return nil
 		}
 		if !(strings.Contains(c.DatabaseURL, "host=") && strings.Contains(c.DatabaseURL, "dbname=")) {
@@ -428,7 +424,7 @@ var configRules = []configRule{
 	func(c *Config) error {
 		if !c.NetworkName.Valid() {
 			return &ValidationError{Field: "network_name", Value: c.NetworkName,
-				Reason: "must be one of mainnet|preprod|preview|sanchonet"}
+				Reason: "must be one of mainnet|preprod|preview|dijkstra"}
 		}
 		return nil
 	},

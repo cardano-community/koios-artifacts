@@ -40,6 +40,19 @@ network_name: mainnet
 	}
 }
 
+// TestLoadSocketURL ensures a URL without a host (Unix socket, peer auth) is accepted.
+func TestLoadSocketURL(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "c.yaml")
+	mustWrite(t, path, `
+database_url: postgres://grest_owner@/cexplorer
+network_name: preprod
+`)
+	if _, err := Load(path, nil); err != nil {
+		t.Fatalf("Load returned: %v", err)
+	}
+}
+
 // TestUnknownFieldRejected covers rule "dec.KnownFields(true)".
 func TestUnknownFieldRejected(t *testing.T) {
 	dir := t.TempDir()
