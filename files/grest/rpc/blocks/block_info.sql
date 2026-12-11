@@ -14,7 +14,7 @@ RETURNS TABLE (
   op_cert_counter word63type,
   pool varchar,
   proto_major word31type,
-  proto_minor word31type,
+  proto_minor word63type,
   total_output text,
   total_fees text,
   num_confirmations integer,
@@ -80,7 +80,7 @@ BEGIN
   FROM
     public.block AS b
     LEFT JOIN public.epoch_param AS ep ON ep.epoch_no = b.epoch_no
-    LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text AND ep.protocol_minor::text = em.protocol_minor::text
+    LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text
     LEFT JOIN public.slot_leader AS sl ON sl.id = b.slot_leader_id
     LEFT JOIN public.pool_hash AS ph ON ph.id = sl.pool_hash_id
     LEFT JOIN LATERAL (

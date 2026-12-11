@@ -48,7 +48,7 @@ BEGIN
     ei.i_avg_blk_reward::text AS avg_blk_reward
   FROM grest.epoch_info_cache AS ei
   LEFT JOIN epoch_param AS ep ON ep.epoch_no = ei.epoch_no
-  LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text AND ep.protocol_minor::text = em.protocol_minor::text
+  LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text
   LEFT JOIN grest.epoch_active_stake_cache AS eas ON eas.epoch_no = ei.epoch_no
   WHERE
     CASE

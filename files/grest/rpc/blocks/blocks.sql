@@ -11,7 +11,7 @@ RETURNS TABLE (
   vrf_key varchar,
   pool varchar,
   proto_major word31type,
-  proto_minor word31type,
+  proto_minor word63type,
   op_cert_counter word63type,
   parent_hash text
 )

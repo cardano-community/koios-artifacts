@@ -17,7 +17,7 @@ RETURNS TABLE (
   decentralisation double precision,
   extra_entropy text,
   protocol_major word31type,
-  protocol_minor word31type,
+  protocol_minor word63type,
   min_utxo_value text,
   min_pool_cost text,
   nonce text,
@@ -117,7 +117,7 @@ BEGIN
       ep.pvtpp_security_group,
       ep.min_fee_ref_script_cost_per_byte
     FROM public.epoch_param AS ep
-    LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text AND ep.protocol_minor::text = em.protocol_minor::text
+    LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text
     LEFT JOIN grest.epoch_info_cache AS ei ON ei.epoch_no = ep.epoch_no
     LEFT JOIN public.cost_model AS cm ON cm.id = ep.cost_model_id
     WHERE 

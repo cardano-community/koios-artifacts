@@ -56,7 +56,7 @@
           example: 10
         proto_minor:
           type: number
-          description: Protocol minor version in the block header, as advertised by the node that produced the block. It can differ between blocks in the same epoch and is not the network's protocol version, which /epoch_params returns
+          description: Protocol minor version in the block header, as advertised by the node that produced the block. It can differ between blocks in the same epoch and is not the network's protocol version, which /epoch_params returns. CIP-0203 packs a self-reported software tag into it, so the value can identify the producing implementation
           example: 0
         parent_hash:
           type: string
