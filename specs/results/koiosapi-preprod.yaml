@@ -4925,7 +4925,7 @@ components:
             description: Minimum Fee for Reference Script cost pre byte
             example: 15
     epoch_block_protocols:
-      description: Array of distinct block protocol versions counts in epoch
+      description: Array of distinct block protocol versions counts in epoch, one row per major and minor pair; the minor carries the CIP-0203 software tag when the producer sets one
       type: array
       items:
         properties:
@@ -4998,7 +4998,7 @@ components:
             example: 10
           proto_minor:
             type: number
-            description: Protocol minor version in the block header, as advertised by the node that produced the block. It can differ between blocks in the same epoch and is not the network's protocol version, which /epoch_params returns
+            description: Protocol minor version in the block header, as advertised by the node that produced the block. It can differ between blocks in the same epoch and is not the network's protocol version, which /epoch_params returns. CIP-0203 packs a self-reported software tag into it, so the value can identify the producing implementation
             example: 0
           parent_hash:
             type: string
