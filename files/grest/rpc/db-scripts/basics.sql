@@ -41,6 +41,9 @@ GRANT SELECT ON ALL TABLES IN SCHEMA grest TO authenticator, web_anon;
 GRANT SELECT ON ALL TABLES IN SCHEMA grestv0 TO authenticator, web_anon;
 GRANT web_anon TO authenticator;
 ALTER ROLE authenticator SET statement_timeout = 125000;
+-- API queries are short. Compiling one with JIT takes longer than running it: a tx_info call spent
+-- 3.8 seconds compiling for 0.2 seconds of work.
+ALTER ROLE authenticator SET jit = off;
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT
 SELECT ON TABLES TO authenticator, web_anon;
@@ -77,7 +80,8 @@ CREATE TABLE grest.genesis (
   slotlength varchar,
   maxkesrevolutions varchar,
   securityparam varchar,
-  alonzogenesis varchar
+  alonzogenesis varchar,
+  conwaygenesis varchar
 );
 
 -- Era mapping TABLE --
