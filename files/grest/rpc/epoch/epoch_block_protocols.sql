@@ -1,6 +1,6 @@
 CREATE OR REPLACE FUNCTION grest.epoch_block_protocols(_epoch_no numeric DEFAULT NULL)
 RETURNS TABLE (
-  proto_major word31type,
+  proto_major word63type,
   proto_minor word63type,
   era varchar,
   blocks bigint
@@ -11,8 +11,8 @@ BEGIN
   IF _epoch_no IS NOT NULL THEN
     RETURN QUERY
       SELECT
-        b.proto_major,
-        b.proto_minor,
+        b.proto_major::word63type,
+        b.proto_minor::word63type,
         em.era,
         count(b.*)
       FROM public.block AS b
@@ -24,8 +24,8 @@ BEGIN
   ELSE
     RETURN QUERY
       SELECT
-        b.proto_major,
-        b.proto_minor,
+        b.proto_major::word63type,
+        b.proto_minor::word63type,
         em.era,
         count(b.*)
       FROM public.block AS b
