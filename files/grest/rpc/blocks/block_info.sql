@@ -13,8 +13,8 @@ RETURNS TABLE (
   op_cert text,
   op_cert_counter word63type,
   pool varchar,
-  proto_major word31type,
-  proto_minor word31type,
+  proto_major word63type,
+  proto_minor word63type,
   total_output text,
   total_fees text,
   num_confirmations integer,
@@ -62,8 +62,8 @@ BEGIN
     ENCODE(b.op_cert::bytea, 'hex') AS op_cert,
     b.op_cert_counter,
     cardano.bech32_encode('pool', ph.hash_raw)::varchar AS pool,
-    b.proto_major,
-    b.proto_minor,
+    b.proto_major::word63type,
+    b.proto_minor::word63type,
     block_data.total_output::text,
     block_data.total_fees::text,
     (_curr_block_no - b.block_no) AS num_confirmations,
@@ -80,7 +80,7 @@ BEGIN
   FROM
     public.block AS b
     LEFT JOIN public.epoch_param AS ep ON ep.epoch_no = b.epoch_no
-    LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text AND ep.protocol_minor::text = em.protocol_minor::text
+    LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text
     LEFT JOIN public.slot_leader AS sl ON sl.id = b.slot_leader_id
     LEFT JOIN public.pool_hash AS ph ON ph.id = sl.pool_hash_id
     LEFT JOIN LATERAL (

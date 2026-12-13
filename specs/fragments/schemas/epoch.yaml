@@ -394,7 +394,7 @@
           description: Minimum Fee for Reference Script cost pre byte
           example: 15
   epoch_block_protocols:
-    description: Array of distinct block protocol versions counts in epoch
+    description: Array of distinct block protocol versions counts in epoch, one row per major and minor pair; the minor carries the CIP-0203 software tag when the producer sets one
     type: array
     items:
       properties:
