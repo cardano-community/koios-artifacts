@@ -21,3 +21,5 @@ CREATE INDEX IF NOT EXISTS idx_delegation_vote_tx_id ON public.delegation_vote U
 CREATE INDEX IF NOT EXISTS idx_tx_out_address_id_tx_id ON public.tx_out USING btree (address_id, tx_id);
 CREATE INDEX IF NOT EXISTS idx_tx_out_address_id_consumed_by_tx_id ON public.tx_out USING btree (address_id, consumed_by_tx_id) WHERE consumed_by_tx_id IS NOT NULL;
 DROP INDEX IF EXISTS idx_tx_out_address_id;
+
+CREATE INDEX CONCURRENTLY idx_redeemer_script_hash ON redeemer (script_hash);

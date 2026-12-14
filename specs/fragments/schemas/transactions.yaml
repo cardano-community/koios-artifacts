@@ -308,30 +308,30 @@
                     type: object
                     properties:
                       purpose:
-                        $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/purpose"
+                        $ref: "#/components/schemas/script_redeemers/items/properties/purpose"
                       fee:
-                        $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/fee"
+                        $ref: "#/components/schemas/script_redeemers/items/properties/fee"
                       unit:
                         type: object
                         properties:
                           steps:
-                            $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/unit_steps"
+                            $ref: "#/components/schemas/script_redeemers/items/properties/unit_steps"
                           mem:
-                            $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/unit_mem"
+                            $ref: "#/components/schemas/script_redeemers/items/properties/unit_mem"
                       datum:
                         type: object
                         properties:
                           hash:
-                            $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+                            $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
                           value:
-                            $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_value"
+                            $ref: "#/components/schemas/script_redeemers/items/properties/datum_value"
                   datum:
                     type: object
                     properties:
                       hash:
-                        $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+                        $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
                       value:
-                        $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_value"
+                        $ref: "#/components/schemas/script_redeemers/items/properties/datum_value"
         voting_procedures:
           anyOf:
             - type: array
@@ -539,7 +539,7 @@
         block_time:
           $ref: "#/components/schemas/blocks/items/properties/block_time"
         datum_hash:
-          $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+          $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
         inline_datum:
           $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/inline_datum"
         reference_script:
@@ -602,7 +602,7 @@
         value:
           $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/value"
         datum_hash:
-          $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+          $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
         is_spent:
           type: boolean
           description: True if the UTxO has been spent

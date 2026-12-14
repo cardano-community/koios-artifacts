@@ -1,30 +1,30 @@
 CREATE OR REPLACE FUNCTION grest.script_redeemers(_script_hash text)
 RETURNS TABLE (
-  script_hash text,
-  redeemers jsonb
+  tx_hash     text,
+  tx_index    integer,
+  unit_mem    bigint,
+  unit_steps  bigint,
+  fee         text,
+  purpose     text,
+  datum_hash  text,
+  datum_value text
 )
 LANGUAGE sql STABLE
 AS $$
   SELECT
-    _script_hash,
-    JSONB_AGG(
-      JSONB_BUILD_OBJECT(
-        'tx_hash', ENCODE(tx.hash, 'hex'),
-        'tx_index', redeemer.index,
-        'unit_mem', redeemer.unit_mem,
-        'unit_steps', redeemer.unit_steps,
-        'fee', redeemer.fee::text,
-        'purpose', redeemer.purpose,
-        'datum_hash', ENCODE(rd.hash, 'hex'),
-        'datum_value', rd.value
-        -- extra bytes field available in rd. table here
-      )
-    ) AS redeemers
+    ENCODE(tx.hash, 'hex')       AS tx_hash,
+    redeemer.index               AS tx_index,
+    redeemer.unit_mem,
+    redeemer.unit_steps,
+    redeemer.fee::text           AS fee,
+    redeemer.purpose::text       AS purpose,
+    ENCODE(rd.hash, 'hex')       AS datum_hash,
+    rd.value                     AS datum_value
   FROM redeemer
-  INNER JOIN TX ON tx.id = redeemer.tx_id
-  INNER JOIN REDEEMER_DATA rd ON rd.id = redeemer.redeemer_data_id
+  JOIN tx ON tx.id = redeemer.tx_id
+  JOIN redeemer_data rd ON rd.id = redeemer.redeemer_data_id
   WHERE redeemer.script_hash = DECODE(_script_hash, 'hex')
-  GROUP BY redeemer.script_hash;
+  ORDER BY redeemer.id;
 $$;
 
 COMMENT ON FUNCTION grest.script_redeemers IS 'Get all redeemers for a given script hash.'; --noqa: LT01
