@@ -81,9 +81,9 @@
                 description: The budget in Cpu steps to run a script
                 example: 211535239
               fee:
-                type: string
+                type: number
                 description: The budget in fees to run a script - the fees depend on the ExUnits and the current prices
-                example: "45282"
+                example: 45282
               purpose:
                 type: string
                 description: What kind of validation this redeemer is used for

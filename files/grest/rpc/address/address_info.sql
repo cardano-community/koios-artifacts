@@ -1,7 +1,7 @@
 CREATE OR REPLACE FUNCTION grest.address_info(_addresses text [])
 RETURNS TABLE (
   address varchar,
-  balance text,
+  balance numeric,
   stake_address varchar,
   script_address boolean,
   utxo_set jsonb
@@ -47,7 +47,7 @@ BEGIN
           'asset_name', ENCODE(ma.name, 'hex'),
           'fingerprint', ma.fingerprint,
           'decimals', COALESCE(aic.decimals, 0),
-          'quantity', mtx.quantity::text
+          'quantity', mtx.quantity
         )
       ) AS asset_list
       FROM ma_tx_out AS mtx
@@ -59,7 +59,7 @@ BEGIN
 
     SELECT
       ka.address,
-      COALESCE(SUM(au.value), '0')::text AS balance,
+      COALESCE(SUM(au.value), 0)::numeric AS balance,
       grest.cip5_hex_to_stake_addr(ka.stake_address_raw)::varchar,
       ka.script_address,
       CASE
@@ -72,7 +72,7 @@ BEGIN
               'tx_index', au.index,
               'block_height', block.block_no,
               'block_time', EXTRACT(EPOCH FROM block.time)::integer,
-              'value', au.value::text,
+              'value', au.value,
               'datum_hash', ENCODE(au.data_hash, 'hex'),
               'inline_datum',(
                 CASE

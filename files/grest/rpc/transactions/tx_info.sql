@@ -28,10 +28,10 @@ RETURNS TABLE (
   tx_timestamp integer,
   tx_block_index word31type,
   tx_size word31type,
-  total_output text,
-  fee text,
-  treasury_donation text,
-  deposit text,
+  total_output numeric,
+  fee numeric,
+  treasury_donation numeric,
+  deposit numeric,
   invalid_before text,
   invalid_after text,
   valid_contract boolean,
@@ -247,7 +247,7 @@ BEGIN
             END,
             'tx_hash', au.src_tx_hash,
             'tx_index', au.src_index,
-            'value', au.utxo ->> 'value',
+            'value', (au.utxo ->> 'value')::numeric,
             'datum_hash', au.utxo ->> 'datum_hash',
             'inline_datum', CASE WHEN au.utxo ? 'inline_datum' THEN
               JSONB_BUILD_OBJECT(
@@ -278,7 +278,7 @@ BEGIN
                       'asset_name', a.j ->> 'asset_name',
                       'fingerprint', a.j ->> 'fingerprint',
                       'decimals', aic.decimals,
-                      'quantity', a.j ->> 'quantity'
+                      'quantity', (a.j ->> 'quantity')::numeric
                     )
                     ORDER BY a.pos
                   )
@@ -310,7 +310,7 @@ BEGIN
           dd.tx_id,
           JSONB_AGG(
             JSONB_BUILD_OBJECT(
-              'amount', dd.amount::text,
+              'amount', dd.amount,
               'stake_addr', grest.cip5_hex_to_stake_addr(sa.hash_raw)
             )
             ORDER BY dd.id
@@ -330,9 +330,9 @@ BEGIN
             JSONB_BUILD_OBJECT(
               'stake_addr', grest.cip5_hex_to_stake_addr(sa.hash_raw),
               'starting', abi.starting,
-              'lower_bound', abi.lower_bound::text,
-              'upper_bound', abi.upper_bound::text,
-              'exact_value', abi.exact_value::text
+              'lower_bound', abi.lower_bound,
+              'upper_bound', abi.upper_bound,
+              'exact_value', abi.exact_value
             )
             ORDER BY abi.id
           ) AS list
@@ -370,7 +370,7 @@ BEGIN
                   'stake_address', cv.stake_address,
                   -- db-sync fills in the deposit where the certificate does not state it
                   'deposit', (
-                    SELECT sr.deposit::text
+                    SELECT sr.deposit
                     FROM public.stake_registration AS sr
                     WHERE sr.tx_id = atx.id
                       AND sr.cert_index = cv.cert_index
@@ -438,7 +438,7 @@ BEGIN
                     CASE WHEN m.j -> 'stake_credential' ->> 'type' = 'script' THEN _script_header ELSE _key_header END || (m.j -> 'stake_credential' ->> 'hash'),
                     'hex'
                   )),
-                  'amount', m.j ->> 'amount'
+                  'amount', (m.j ->> 'amount')::numeric
                 )
               )
             FROM JSONB_ARRAY_ELEMENTS(c.j -> 'rewards') WITH ORDINALITY AS m (j, pos)
@@ -454,8 +454,8 @@ BEGIN
                 'type', 'pot_transfer',
                 -- what leaves the pot the certificate names enters the other one
                 'info', JSONB_BUILD_OBJECT(
-                  'treasury', (CASE WHEN c.j ->> 'pot' = 'treasury' THEN -1 ELSE 1 END * (c.j ->> 'to_other_pot')::numeric)::text,
-                  'reserves', (CASE WHEN c.j ->> 'pot' = 'reserves' THEN -1 ELSE 1 END * (c.j ->> 'to_other_pot')::numeric)::text
+                  'treasury', CASE WHEN c.j ->> 'pot' = 'treasury' THEN -1 ELSE 1 END * (c.j ->> 'to_other_pot')::numeric,
+                  'reserves', CASE WHEN c.j ->> 'pot' = 'reserves' THEN -1 ELSE 1 END * (c.j ->> 'to_other_pot')::numeric
                 )
               )
             WHERE cv.cert_type = 'move_instantaneous_rewards'
@@ -498,8 +498,8 @@ BEGIN
                   'vrf_key_hash', c.j ->> 'vrf_key_hash',
                   -- divided with enough digits to give the same double precision value as db-sync
                   'margin', ((c.j -> 'margin' ->> 'numerator')::numeric(120, 80) / NULLIF((c.j -> 'margin' ->> 'denominator')::numeric, 0))::double precision,
-                  'fixed_cost', c.j ->> 'cost',
-                  'pledge', c.j ->> 'pledge',
+                  'fixed_cost', (c.j ->> 'cost')::numeric,
+                  'pledge', (c.j ->> 'pledge')::numeric,
                   -- db-sync gives the reward account the network it runs on, whatever the certificate says
                   'reward_addr', grest.cip5_hex_to_stake_addr(DECODE(
                     CASE WHEN LEFT(c.j ->> 'reward_account_hex', 1) = 'f' THEN _script_header ELSE _key_header END || SUBSTRING(c.j ->> 'reward_account_hex' FROM 3),
@@ -543,7 +543,7 @@ BEGIN
                 'info', JSONB_BUILD_OBJECT(
                   'drep_id', c.j -> 'drep_credential' ->> 'id',
                   'drep_hex', c.j -> 'drep_credential' ->> 'hash',
-                  'deposit', c.j ->> 'deposit',
+                  'deposit', (c.j ->> 'deposit')::numeric,
                   'meta_url', c.j -> 'anchor' ->> 'url',
                   'meta_hash', c.j -> 'anchor' ->> 'data_hash'
                 )
@@ -802,7 +802,7 @@ BEGIN
               'input', JSONB_BUILD_OBJECT(
                 'redeemer', JSONB_BUILD_OBJECT(
                   'purpose', ar.purpose,
-                  'fee', ar.fee::text,
+                  'fee', ar.fee,
                   'unit', JSONB_BUILD_OBJECT(
                     'steps', ar.unit_steps::text,
                     'mem', ar.unit_mem::text
@@ -840,7 +840,7 @@ BEGIN
               'has_script', g.has_script,
               'redeemer', CASE WHEN r.id IS NULL THEN NULL
                 ELSE JSONB_BUILD_OBJECT(
-                  'fee', r.fee::text,
+                  'fee', r.fee,
                   'unit', JSONB_BUILD_OBJECT(
                     'steps', r.unit_steps::text,
                     'mem', r.unit_mem::text
@@ -902,7 +902,7 @@ BEGIN
               'index', gap.index,
               'type', gap.type,
               'description', gap.description,
-              'deposit', gap.deposit::text,
+              'deposit', gap.deposit,
               'return_address', grest.cip5_hex_to_stake_addr(sa.hash_raw),
               'expiration', gap.expiration,
               'meta_url', va.url,
@@ -914,7 +914,7 @@ BEGIN
                       FROM stake_address AS sa2
                       WHERE sa2.id = tw.stake_address_id
                     ),
-                    'amount', tw.amount::text
+                    'amount', tw.amount
                   ))::jsonb, '[]'::jsonb)
                   FROM public.treasury_withdrawal tw WHERE tw.gov_action_proposal_id = gap.id),
               -- db-sync's row without its row numbers: a proposed cost model is given itself, not by its id
@@ -948,10 +948,10 @@ BEGIN
       EXTRACT(EPOCH FROM atx.tx_timestamp)::integer,
       atx.tx_block_index,
       atx.tx_size,
-      atx.total_output::text,
-      atx.fee::text,
-      atx.treasury_donation::text,
-      atx.deposit::text,
+      atx.total_output::numeric,
+      atx.fee::numeric,
+      atx.treasury_donation::numeric,
+      atx.deposit::numeric,
       atx.invalid_before::text,
       atx.invalid_after::text,
       atx.valid_contract,
@@ -970,7 +970,7 @@ BEGIN
         SELECT
           JSONB_AGG(
             JSONB_BUILD_OBJECT(
-              'amount', w.j ->> 'amount',
+              'amount', (w.j ->> 'amount')::numeric,
               'stake_addr', w.j ->> 'reward_account'
             )
             ORDER BY w.pos
@@ -989,7 +989,7 @@ BEGIN
               'asset_name', m.j ->> 'asset_name',
               'fingerprint', m.j ->> 'fingerprint',
               'decimals', COALESCE(aic.decimals, 0),
-              'quantity', m.j ->> 'quantity'
+              'quantity', (m.j ->> 'quantity')::numeric
             )
             ORDER BY m.pos
           )

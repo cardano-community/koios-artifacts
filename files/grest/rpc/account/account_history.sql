@@ -26,7 +26,7 @@ BEGIN
           JSONB_BUILD_OBJECT(
             'pool_id', cardano.bech32_encode('pool', ph.hash_raw),
             'epoch_no', es.epoch_no::bigint,
-            'active_stake', es.amount::text
+            'active_stake', es.amount
           )
         )
       FROM
@@ -47,7 +47,7 @@ BEGIN
           JSONB_BUILD_OBJECT(
             'pool_id', cardano.bech32_encode('pool', ph.hash_raw),
             'epoch_no', es.epoch_no::bigint,
-            'active_stake', es.amount::text
+            'active_stake', es.amount
           )
         )
       FROM

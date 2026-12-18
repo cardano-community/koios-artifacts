@@ -6,7 +6,7 @@ RETURNS TABLE (
   tx_block_index smallint,
   block_height word31type,
   block_time integer,
-  treasury_donation text
+  treasury_donation numeric
 )
 LANGUAGE sql STABLE
 AS $$
@@ -17,7 +17,7 @@ AS $$
     tx.block_index::smallint AS tx_block_index,
     b.block_no AS block_height,
     EXTRACT(EPOCH FROM b.time)::integer AS block_time,
-    tx.treasury_donation::text
+    tx.treasury_donation::numeric
   FROM public.tx AS tx
     INNER JOIN public.block AS b ON b.id = tx.block_id
   WHERE b.epoch_no = COALESCE(_epoch_no, (SELECT MAX(epoch_param.epoch_no) FROM public.epoch_param))::word31type

@@ -40,50 +40,50 @@
             - $ref: "#/components/schemas/pool_list/items/properties/pool_id_bech32"
             - type: "null"
         total_balance:
-          type: string
+          type: number
           description: Total balance of the account including UTxO, rewards, MIRs, proposal refunds and direct deposits (in number)
-          example: "207116800428"
+          example: 207116800428
         withdrawable_balance:
-          type: string
+          type: number
           description: Amount the account can withdraw now, which is its rewards, MIRs, proposal refunds and direct deposits less its withdrawals
-          example: "44352623297"
+          example: 44352623297
         utxo:
-          type: string
+          type: number
           description: Total UTxO balance of the account
-          example: "162764177131"
+          example: 162764177131
         rewards:
-          type: string
+          type: number
           description: Total rewards earned by the account
-          example: "56457728047"
+          example: 56457728047
         withdrawals:
-          type: string
+          type: number
           description: Total rewards withdrawn by the account
-          example: "12105104750"
+          example: 12105104750
         rewards_available:
-          type: string
+          type: number
           deprecated: true
           description: Deprecated, use withdrawable_balance, which holds the same figure. This field will be removed in a later release
-          example: "44352623297"
+          example: 44352623297
         deposit:
-          type: string
+          type: number
           description: Stake Registration deposit for the account
-          example: "2000000"
+          example: 2000000
         direct_deposit:
-          type: string
+          type: number
           description: Total lovelace paid straight into the account by direct deposits (CIP-159)
-          example: "1000000000"
+          example: 1000000000
         reserves:
-          type: string
+          type: number
           description: Total reserves MIR value of the account
-          example: "0"
+          example: 0
         treasury:
-          type: string
+          type: number
           description: Total treasury MIR value of the account
-          example: "0"
+          example: 0
         proposal_refund:
-          type: string
+          type: number
           description: Total proposal refund for this account
-          example: "0"
+          example: 0
   account_rewards:
     description: Array of reward history information
     type: array
@@ -102,7 +102,7 @@
               spendable_epoch:
                 $ref: "#/components/schemas/reserve_withdrawals/items/properties/spendable_epoch"
               amount:
-                type: string
+                type: number
                 description: Amount of rewards earned (in number)
               type:
                 type: string
@@ -126,7 +126,7 @@
         spendable_epoch:
           $ref: "#/components/schemas/reserve_withdrawals/items/properties/spendable_epoch"
         amount:
-          type: string
+          type: number
           description: Amount of rewards earned (in number)
         type:
           type: string
@@ -216,9 +216,9 @@
         parent_tx_hash:
           $ref: "#/components/schemas/tx_info/items/properties/parent_tx_hash"
         amount:
-          type: string
+          type: number
           description: Deposited amount (in numbers)
-          example: "1000000000"
+          example: 1000000000
         epoch_no:
           $ref: "#/components/schemas/blocks/items/properties/epoch_no"
         block_height:
@@ -278,7 +278,7 @@
                 description: Epoch number
                 example: 301
               active_stake:
-                type: string
+                type: number
                 description: Active stake amount (in numbers)
                 example: 682334162
   account_stake_history:
@@ -299,6 +299,6 @@
           description: Epoch number
           example: 301
         active_stake:
-          type: string
+          type: number
           description: Active stake amount (in numbers)
           example: 682334162

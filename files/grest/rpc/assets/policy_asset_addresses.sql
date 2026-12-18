@@ -3,7 +3,7 @@ RETURNS TABLE (
   asset_name text,
   payment_address varchar,
   stake_address varchar,
-  quantity text
+  quantity numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -22,7 +22,7 @@ BEGIN
         ENCODE(ma.name, 'hex') AS asset_name,
         x.address,
         x.stake_address,
-        SUM(x.quantity)::text
+        SUM(x.quantity)::numeric
       FROM 
         (
           SELECT
@@ -49,7 +49,7 @@ BEGIN
         ENCODE(ma.name, 'hex') AS asset_name,
         a.address,
         sa.view::varchar AS stake_address,
-        SUM(mto.quantity)::text
+        SUM(mto.quantity)::numeric
       FROM multi_asset AS ma
       LEFT JOIN ma_tx_out AS mto ON mto.ident = ma.id
       LEFT JOIN tx_out AS txo ON txo.id = mto.tx_out_id

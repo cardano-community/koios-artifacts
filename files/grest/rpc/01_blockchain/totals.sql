@@ -1,18 +1,18 @@
 CREATE OR REPLACE FUNCTION grest.totals(_epoch_no numeric DEFAULT NULL)
 RETURNS TABLE (
   epoch_no word31type,
-  circulation text,
-  treasury text,
-  reward text,
-  supply text,
-  reserves text,
-  fees text,
-  deposits_stake text,
-  deposits_drep text,
-  deposits_proposal text,
-  treasury_donation text,
-  treasury_withdrawal text,
-  reserves_withdrawal text
+  circulation numeric,
+  treasury numeric,
+  reward numeric,
+  supply numeric,
+  reserves numeric,
+  fees numeric,
+  deposits_stake numeric,
+  deposits_drep numeric,
+  deposits_proposal numeric,
+  treasury_donation numeric,
+  treasury_withdrawal numeric,
+  reserves_withdrawal numeric
 )
 LANGUAGE sql STABLE
 AS $$
@@ -42,33 +42,33 @@ AS $$
           SELECT SUM(treasury_donation) FROM public.tx
           WHERE tx.id > (SELECT lower_tx_id FROM epoch_bounds)
             AND tx.id <= (SELECT upper_tx_id FROM epoch_bounds)
-        ), 0)::text AS treasury_donation,
+        ), 0) AS treasury_donation,
         COALESCE((
           SELECT SUM(r.amount) FROM public.reserve r
           WHERE r.tx_id > (SELECT lower_tx_id FROM epoch_bounds)
             AND r.tx_id <= (SELECT upper_tx_id FROM epoch_bounds)
-        ), 0)::text AS reserve_withdrawal,
+        ), 0) AS reserve_withdrawal,
         COALESCE((
           SELECT SUM(t.amount) FROM public.treasury t
           WHERE t.tx_id > (SELECT lower_tx_id FROM epoch_bounds)
             AND t.tx_id <= (SELECT upper_tx_id FROM epoch_bounds)
-        ), 0)::text AS treasury_withdrawal
+        ), 0) AS treasury_withdrawal
       WHERE _epoch_no IS NOT NULL
     )
   SELECT
     ap.epoch_no,
-    ap.utxo::text,
-    ap.treasury::text,
-    ap.rewards::text,
-    (ap.treasury + ap.rewards + ap.utxo + ap.deposits_stake + ap.deposits_drep + ap.deposits_proposal + ap.fees)::text AS supply,
-    ap.reserves::text,
-    ap.fees::text,
-    ap.deposits_stake::text,
-    ap.deposits_drep::text,
-    ap.deposits_proposal::text,
-    trw.treasury_donation::text,
-    trw.treasury_withdrawal::text,
-    trw.reserve_withdrawal::text
+    ap.utxo::numeric,
+    ap.treasury::numeric,
+    ap.rewards::numeric,
+    (ap.treasury + ap.rewards + ap.utxo + ap.deposits_stake + ap.deposits_drep + ap.deposits_proposal + ap.fees)::numeric AS supply,
+    ap.reserves::numeric,
+    ap.fees::numeric,
+    ap.deposits_stake::numeric,
+    ap.deposits_drep::numeric,
+    ap.deposits_proposal::numeric,
+    trw.treasury_donation::numeric,
+    trw.treasury_withdrawal::numeric,
+    trw.reserve_withdrawal::numeric
   FROM public.ada_pots AS ap
     LEFT JOIN treasury_reserve_withdrawals trw ON TRUE
   WHERE (_epoch_no IS NOT NULL AND ap.epoch_no = _epoch_no::word31type)

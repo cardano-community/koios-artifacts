@@ -3,7 +3,7 @@ RETURNS TABLE (
   stake_address varchar,
   tx_hash text,
   parent_tx_hash text,
-  amount text,
+  amount numeric,
   epoch_no word31type,
   block_height word31type,
   block_time integer
@@ -24,7 +24,7 @@ AS $$
     sa.stake_address,
     ENCODE(tx.hash, 'hex'),
     ENCODE(ptx.hash, 'hex'),
-    dd.amount::text,
+    dd.amount::numeric,
     b.epoch_no,
     b.block_no,
     EXTRACT(EPOCH FROM b.time)::integer

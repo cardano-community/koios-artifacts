@@ -136,51 +136,51 @@
           description: Epoch number
           example: 294
         circulation:
-          type: string
+          type: number
           description: Circulating UTxOs for given epoch (in numbers)
           example: 32081169442642320
         treasury:
-          type: string
+          type: number
           description: Funds in treasury for given epoch (in numbers)
           example: 637024173474141
         reward:
-          type: string
+          type: number
           description: Rewards accumulated as of given epoch (in numbers)
           example: 506871250479840
         supply:
-          type: string
+          type: number
           description: Total Active Supply (sum of treasury funds, rewards, UTxOs, deposits and fees) for given epoch (in numbers)
           example: 33228495612391330
         reserves:
-          type: string
+          type: number
           description: Total Reserves yet to be unlocked on chain
           example: 11771504387608670
         fees:
-          type: string
+          type: number
           description: The amount (in Lovelace) in the fee pot.
           example: 92010214941
         deposits_stake:
-          type: string
+          type: number
           description: The amount (in Lovelace) in the obligation pot coming from stake key and pool deposits.
           example: 3338702000000
         deposits_drep:
-          type: string
+          type: number
           description: The amount (in Lovelace) in the obligation pot coming from drep registrations deposits.
           example: 0
         deposits_proposal:
-          type: string
+          type: number
           description: The amount (in Lovelace) in the obligation pot coming from governance proposal deposits.
           example: 0
         treasury_donation:
-          type: string
+          type: number
           description: The amount (in Lovelace) donated to the treasury.
           example: 0
         treasury_withdrawal:
-          type: string
+          type: number
           description: The amount (in Lovelace) withdrawn from the treasury.
           example: 0
         reserves_withdrawal:
-          type: string
+          type: number
           description: The amount (in Lovelace) withdrawn from reserves.
           example: 0
   param_updates:

@@ -2,7 +2,7 @@ CREATE OR REPLACE FUNCTION grest.drep_voting_power_history(_epoch_no numeric DEF
 RETURNS TABLE (
   drep_id text,
   epoch_no word31type,
-  amount text
+  amount numeric
 )
 LANGUAGE sql STABLE
 AS $$
@@ -12,7 +12,7 @@ AS $$
       ELSE grest.cip129_hex_to_drep_id(dh.raw, dh.has_script)
     END AS drep_id,
     COALESCE(dd.epoch_no, e.epoch_no) as epoch_no,
-    COALESCE(dd.amount::text, '0') AS amount
+    COALESCE(dd.amount, 0)::numeric AS amount
   FROM public.drep_hash AS dh
   -- Use grest.epoch_info_cache (small fixed-size table) instead of public.epoch view
   -- which has a ~1.2s overhead from the epoch_current aggregate. The cache is maintained
@@ -66,7 +66,7 @@ CREATE OR REPLACE FUNCTION grest.drep_history(_epoch_no numeric DEFAULT NULL, _d
 RETURNS TABLE (
   drep_id text,
   epoch_no word31type,
-  amount text
+  amount numeric
 )
 LANGUAGE sql STABLE
 AS $$

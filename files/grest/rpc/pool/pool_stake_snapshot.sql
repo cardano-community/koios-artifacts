@@ -3,8 +3,8 @@ RETURNS TABLE (
   snapshot text,
   epoch_no bigint,
   nonce text,
-  pool_stake text,
-  active_stake text
+  pool_stake numeric,
+  active_stake numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -28,8 +28,8 @@ BEGIN
     END AS snapshot,
     easc.epoch_no,
     eic.p_nonce,
-    pstat.stake::text,
-    easc.amount::text
+    pstat.stake::numeric,
+    easc.amount::numeric
   FROM
     grest.epoch_active_stake_cache AS easc
     INNER JOIN pool_stat AS pstat on (easc.epoch_no - 1) = pstat.epoch_no

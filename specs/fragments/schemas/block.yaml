@@ -112,16 +112,16 @@
           $ref: "#/components/schemas/blocks/items/properties/proto_minor"
         total_output:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Total output of the block (in number)
-          example: "92384672389"
+          example: 92384672389
         total_fees:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Total fees of the block (in number)
-          example: "2346834"
+          example: 2346834
         num_confirmations:
           type: number
           description: Number of confirmations for the block

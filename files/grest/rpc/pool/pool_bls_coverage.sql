@@ -1,10 +1,10 @@
 CREATE OR REPLACE FUNCTION grest.pool_bls_coverage(_epoch_no numeric DEFAULT NULL)
 RETURNS TABLE (
   epoch_no word31type,
-  active_stake text,
+  active_stake numeric,
   pool_count bigint,
   bls_pool_count bigint,
-  bls_stake text,
+  bls_stake numeric,
   bls_stake_share numeric,
   leios_committee_size word64type,
   leios_quorum_stake_threshold double precision,
@@ -47,10 +47,10 @@ AS $$
     )
   SELECT
     e.no,
-    COALESCE(SUM(r.stake), 0)::text,
+    COALESCE(SUM(r.stake), 0)::numeric,
     COUNT(r.seat),
     COUNT(r.seat) FILTER (WHERE r.has_bls_key),
-    COALESCE(SUM(r.stake) FILTER (WHERE r.has_bls_key), 0)::text,
+    COALESCE(SUM(r.stake) FILTER (WHERE r.has_bls_key), 0)::numeric,
     ROUND(COALESCE(SUM(r.stake) FILTER (WHERE r.has_bls_key), 0) / NULLIF(SUM(r.stake), 0), 6),
     ep.leios_committee_size,
     ep.leios_quorum_stake_threshold,

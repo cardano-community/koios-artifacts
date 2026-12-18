@@ -3,7 +3,7 @@ RETURNS TABLE (
   tx_hash text,
   tx_index smallint,
   address text,
-  value text,
+  value numeric,
   stake_address text,
   payment_cred text,
   epoch_no word31type,
@@ -31,7 +31,7 @@ BEGIN
         ENCODE(tx.hash, 'hex')::text AS tx_hash,
         tx_out.index::smallint,
         a.address::text,
-        tx_out.value::text,
+        tx_out.value::numeric,
         sa.view::text AS stake_address,
         ENCODE(a.payment_cred, 'hex') AS payment_cred,
         b.epoch_no,
@@ -65,7 +65,7 @@ BEGIN
             'asset_name', ENCODE(ma.name, 'hex'),
             'fingerprint', ma.fingerprint,
             'decimals', aic.decimals,
-            'quantity', mto.quantity::text
+            'quantity', mto.quantity
           )
           END
         ) FILTER (WHERE ma.policy IS NOT NULL) AS assets_agg
@@ -85,7 +85,7 @@ BEGIN
       ENCODE(tx.hash, 'hex')::text AS tx_hash,
       tx_out.index::smallint,
       a.address::text,
-      tx_out.value::text,
+      tx_out.value::numeric,
       sa.view::text AS stake_address,
       ENCODE(a.payment_cred, 'hex') AS payment_cred,
       b.epoch_no,

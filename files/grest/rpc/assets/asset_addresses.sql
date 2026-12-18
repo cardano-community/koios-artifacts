@@ -2,7 +2,7 @@ CREATE OR REPLACE FUNCTION grest.asset_addresses(_asset_policy text, _asset_name
 RETURNS TABLE (
   payment_address varchar,
   stake_address varchar,
-  quantity text
+  quantity numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -29,7 +29,7 @@ BEGIN
       SELECT
         x.address,
         grest.cip5_hex_to_stake_addr(x.stake_address_raw)::varchar,
-        SUM(x.quantity)::text
+        SUM(x.quantity)::numeric
       FROM
         (
           SELECT
@@ -49,7 +49,7 @@ BEGIN
       SELECT
         x.address,
         grest.cip5_hex_to_stake_addr(x.stake_address_raw)::varchar,
-        SUM(x.quantity)::text
+        SUM(x.quantity)::numeric
       FROM
         (
           SELECT

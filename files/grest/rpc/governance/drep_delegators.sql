@@ -4,7 +4,7 @@ RETURNS TABLE (
   stake_address_hex text,
   script_hash text,
   epoch_no word31type,
-  amount text
+  amount numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -62,7 +62,7 @@ BEGIN
       ENCODE(sa.hash_raw,'hex'),
       ENCODE(sa.script_hash,'hex'),
       b.epoch_no,
-      COALESCE(sdc.total_balance,0)::text
+      COALESCE(sdc.total_balance,0)::numeric
     FROM _all_delegations AS ad
       INNER JOIN stake_address AS sa ON ad.addr_id = sa.id
       INNER JOIN tx ON ad.tx_id = tx.id
