@@ -44,9 +44,9 @@
         stake_address:
           $ref: "#/components/schemas/address_info/items/properties/stake_address"
         quantity:
-          type: string
+          type: number
           description: Asset balance on the payment address
-          example: "23"
+          example: 23
   asset_nft_address:
     description: An array of payment addresses holding the given token
     type: array
@@ -111,9 +111,9 @@
           description: Hash of the latest mint transaction (with metadata if found for asset)
           example: cb07b7e51b77079776c4a78f2daf8f14f9945d2b047da7bfcb71d7fbb9f86712
         total_supply:
-          type: string
+          type: number
           description: Total supply for the asset
-          example: "35000"
+          example: 35000
         mint_cnt:
           type: number
           description: Count of total mint transactions
@@ -215,9 +215,9 @@
               block_time:
                 $ref: "#/components/schemas/blocks/items/properties/block_time"
               quantity:
-                type: string
+                type: number
                 description: Quantity minted/burned (negative numbers indicate burn transactions)
-                example: "-10"
+                example: -10
               metadata:
                 type: array
                 description: Array of Transaction Metadata for given transaction

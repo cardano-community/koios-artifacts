@@ -13,7 +13,7 @@ AS $$
         'tx_index', redeemer.index,
         'unit_mem', redeemer.unit_mem,
         'unit_steps', redeemer.unit_steps,
-        'fee', redeemer.fee::text,
+        'fee', redeemer.fee,
         'purpose', redeemer.purpose,
         'datum_hash', ENCODE(rd.hash, 'hex'),
         'datum_value', rd.value

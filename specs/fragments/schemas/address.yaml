@@ -31,9 +31,9 @@
         address:
           $ref: "#/components/schemas/utxo_infos/items/properties/address"
         balance:
-          type: string
+          type: number
           description: Sum of all UTxO values beloning to address
-          example: "10723473983"
+          example: 10723473983
         stake_address:
           anyOf:
             - $ref: "#/components/schemas/account_history/items/properties/stake_address"

@@ -102,6 +102,34 @@ info:
     # {"hash":"2eac97548829fc312858bc56a40f7ce3bf9b0ca27ee8530283ccebb3963de1c0","epoch_no":236,"abs_slot":16602308,"epoch_slot":13508,"block_height":5087136,"block_time":1608168599,"tx_count":1,"vrf_key":"vrf_vk18x0e7dx8j37gdxftnn8ru6jcxs7n6acdazc4ykeda2ygjwg9a7ls7ns699","pool":"pool155efqn9xpcf73pphkk88cmlkdwx4ulkg606tne970qswczg3asc","op_cert_counter":1}]
     ```
 
+    ## Amounts
+
+    Lovelace amounts and native asset quantities are returned as numbers, also where they are nested in a JSON object (for example the `value` of each output in `/tx_info`). Filters and ordering therefore compare them by size. For example, the two registered pools with the most active stake:<br><br>
+
+    ``` bash
+    curl -s "https://api.koios.rest/api/v1/pool_list?select=ticker,active_stake&pool_status=eq.registered&order=active_stake.desc.nullslast&limit=2"
+
+    # [{"ticker":null,"active_stake":125516829627861},
+    # {"ticker":"TW001","active_stake":111195094399457}]
+    ```
+
+    Some programming languages cannot hold the largest of these numbers exactly. JavaScript, for example, rounds integers above 9007199254740991 (about 9 billion ada), which network totals and asset quantities can exceed. If that affects you, ask for the column as text by adding `::text` to it in the `select` parameter:<br><br>
+
+    ``` bash
+    curl -s "https://api.koios.rest/api/v1/totals?_epoch_no=500&select=epoch_no,supply::text"
+
+    # [{"epoch_no":500,"supply":"37089410845922126"}]
+    ```
+
+    Such a cast works on whole columns, not on a single amount inside a nested object. To read those exactly, use a JSON parser that keeps the digits as they were sent. In recent JavaScript engines, `JSON.parse` gives them to its reviver function:<br><br>
+
+    ``` javascript
+    const data = JSON.parse(body, (key, value, context) =>
+      typeof value === "number" && /^-?\d+$/.test(context.source) && !Number.isSafeInteger(value) ? BigInt(context.source) : value);
+    ```
+
+    The fields of `/genesis` are the exception: they are all text, including `maxlovelacesupply`.
+
     ## Response Formats
 
     You can get the results from the PostgREST endpoints in CSV or JSON formats. The default response format will always be JSON, but if you'd like to switch, you can do so by specifying header `'Accept: text/csv'` or `'Accept: application/json'`.
@@ -3922,51 +3950,51 @@ components:
             description: Epoch number
             example: 294
           circulation:
-            type: string
+            type: number
             description: Circulating UTxOs for given epoch (in numbers)
             example: 32081169442642320
           treasury:
-            type: string
+            type: number
             description: Funds in treasury for given epoch (in numbers)
             example: 637024173474141
           reward:
-            type: string
+            type: number
             description: Rewards accumulated as of given epoch (in numbers)
             example: 506871250479840
           supply:
-            type: string
+            type: number
             description: Total Active Supply (sum of treasury funds, rewards, UTxOs, deposits and fees) for given epoch (in numbers)
             example: 33228495612391330
           reserves:
-            type: string
+            type: number
             description: Total Reserves yet to be unlocked on chain
             example: 11771504387608670
           fees:
-            type: string
+            type: number
             description: The amount (in Lovelace) in the fee pot.
             example: 92010214941
           deposits_stake:
-            type: string
+            type: number
             description: The amount (in Lovelace) in the obligation pot coming from stake key and pool deposits.
             example: 3338702000000
           deposits_drep:
-            type: string
+            type: number
             description: The amount (in Lovelace) in the obligation pot coming from drep registrations deposits.
             example: 0
           deposits_proposal:
-            type: string
+            type: number
             description: The amount (in Lovelace) in the obligation pot coming from governance proposal deposits.
             example: 0
           treasury_donation:
-            type: string
+            type: number
             description: The amount (in Lovelace) donated to the treasury.
             example: 0
           treasury_withdrawal:
-            type: string
+            type: number
             description: The amount (in Lovelace) withdrawn from the treasury.
             example: 0
           reserves_withdrawal:
-            type: string
+            type: number
             description: The amount (in Lovelace) withdrawn from reserves.
             example: 0
     param_updates:
@@ -4120,23 +4148,23 @@ components:
             description: Margin (decimal format)
             example: 0.125
           fixed_cost:
-            type: string
+            type: number
             description: Pool fixed cost per epoch (in numbers)
-            example: "340000000"
+            example: 340000000
           pool_fees:
-            type: string
+            type: number
             description: Total amount of fees earned by pool owners in that epoch (in numbers)
-            example: "123327382"
+            example: 123327382
           deleg_rewards:
-            type: string
+            type: number
             description: Total amount of rewards earned by delegators in that epoch (in numbers)
-            example: "123456789123"
+            example: 123456789123
           member_rewards:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Total amount of rewards earned by members (delegator - owner) in that epoch (in numbers)
-            example: "123456780123"
+            example: 123456780123
           epoch_ros:
             type: number
             description: Annualized ROS (return on staking) for delegators for this epoch
@@ -4189,22 +4217,22 @@ components:
             example: 0.1
           fixed_cost:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Pool fixed cost per epoch
-            example: "500000000"
+            example: 500000000
           pledge:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Pool pledge in number
-            example: "64000000000000"
+            example: 64000000000000
           deposit:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Pool's registration deposit in number
-            example: "500000000"
+            example: 500000000
           bls_key:
             anyOf:
               - type: string
@@ -4330,10 +4358,10 @@ components:
             example: 8
           active_stake:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Amount of delegated stake to this pool at the time of epoch snapshot
-            example: "64328627680963"
+            example: 64328627680963
           sigma:
             anyOf:
               - type: number
@@ -4348,16 +4376,16 @@ components:
             example: 4509
           live_pledge:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Summary of account balance for all pool owner's
-            example: "64328594406327"
+            example: 64328594406327
           live_stake:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Pool live stake
-            example: "64328627680963"
+            example: 64328627680963
           live_delegators:
             type: number
             description: Pool live delegator count
@@ -4370,10 +4398,10 @@ components:
             example: 94.52
           voting_power:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Current voting power (lovelaces) of this stake pool
-            example: "123456789"
+            example: 123456789
     pool_snapshot:
       type: array
       items:
@@ -4391,13 +4419,13 @@ components:
           nonce:
             $ref: "#/components/schemas/epoch_params/items/properties/nonce"
           pool_stake:
-            type: string
+            type: number
             description: Pool's Active Stake for the given epoch
-            example: "100000000000"
+            example: 100000000000
           active_stake:
-            type: string
+            type: number
             description: Total Active Stake for the given epoch
-            example: "103703246364020"
+            example: 103703246364020
     pool_delegators:
       description: Array of live pool delegators
       type: array
@@ -4407,9 +4435,9 @@ components:
           stake_address:
             $ref: "#/components/schemas/account_history/items/properties/stake_address"
           amount:
-            type: string
+            type: number
             description: Current delegator live stake (in number)
-            example: "64328591517480"
+            example: 64328591517480
           active_epoch_no:
             type: number
             description: Epoch number in which the delegation becomes active
@@ -4427,9 +4455,9 @@ components:
           epoch_no:
             $ref: "#/components/schemas/epoch_info/items/properties/epoch_no"
           active_stake:
-            type: string
+            type: number
             description: Total active stake of the epoch (in numbers)
-            example: "21250000000000000"
+            example: 21250000000000000
           pool_count:
             type: number
             description: Number of pools with active stake in the epoch
@@ -4439,9 +4467,9 @@ components:
             description: Number of those pools whose registration in force for the epoch declares a BLS key
             example: 640
           bls_stake:
-            type: string
+            type: number
             description: Active stake held by pools with a BLS key (in numbers)
-            example: "18062500000000000"
+            example: 18062500000000000
           bls_stake_share:
             anyOf:
               - type: number
@@ -4587,11 +4615,10 @@ components:
             $ref: "#/components/schemas/pool_info/items/properties/reward_addr"
           deposit:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
-            type: string
             description: Pool Deposit (if registering) associated with this pool Update
-            example: "500000000"
+            example: 500000000
           bls_key:
             anyOf:
               - type: string
@@ -4725,13 +4752,13 @@ components:
           era:
             $ref: "#/components/schemas/era_summaries/items/properties/era"
           out_sum:
-            type: string
+            type: number
             description: Total output value across all transactions in epoch
-            example: "15432725054364942"
+            example: 15432725054364942
           fees:
-            type: string
+            type: number
             description: Total fees incurred by transactions in epoch
-            example: "74325855210"
+            example: 74325855210
           tx_count:
             type: number
             description: Number of transactions submitted in epoch, counting each Dijkstra sub-transaction (CIP-118) as its own transaction
@@ -4758,22 +4785,22 @@ components:
             example: 1506635091
           active_stake:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Total active stake in epoch stake snapshot (null for pre-Shelley epochs)
-            example: "23395112387185880"
+            example: 23395112387185880
           total_rewards:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Total rewards earned in epoch (null for pre-Shelley epochs)
-            example: "252902897534230"
+            example: 252902897534230
           avg_blk_reward:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Average block reward for epoch (null for pre-Shelley epochs)
-            example: "660233450"
+            example: 660233450
     epoch_params:
       description: Epoch parameters (all fields nullable for pre-Shelley/Gougen epochs except first block hash)
       type: array
@@ -4817,16 +4844,16 @@ components:
             example: 1100
           key_deposit:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: The amount (in number) required for a deposit to register a stake address
-            example: "2000000"
+            example: 2000000
           pool_deposit:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: The amount (in number) required for a deposit to register a stake pool
-            example: "500000000"
+            example: 500000000
           max_epoch:
             anyOf:
               - type: number
@@ -4887,16 +4914,16 @@ components:
             example: 0
           min_utxo_value:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: The minimum value of a UTxO entry
-            example: "34482"
+            example: 34482
           min_pool_cost:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: The minimum pool cost
-            example: "340000000"
+            example: 340000000
           nonce:
             anyOf:
               - type: string
@@ -4971,10 +4998,10 @@ components:
             example: 3
           coins_per_utxo_size:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: The cost per UTxO size
-            example: "34482"
+            example: 34482
           pvt_motion_no_confidence:
             anyOf:
               - type: number
@@ -5079,13 +5106,13 @@ components:
             example: 14
           gov_action_deposit:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Governance action deposit.
             example: 100000000000
           drep_deposit:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: DRep deposit amount.
             example: 500000000
@@ -5241,16 +5268,16 @@ components:
             example: 0.05
           ref_inputs_cost_per_multi_asset_policy:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Fee in lovelace per multi-asset policy in reference inputs. Defined in the ledger but not yet charged. Null before Dijkstra
-            example: "0"
+            example: 0
           ref_inputs_cost_per_datum_byte:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Fee in lovelace per datum byte in reference inputs. Defined in the ledger but not yet charged. Null before Dijkstra
-            example: "0"
+            example: 0
     epoch_block_protocols:
       description: Array of distinct block protocol versions counts in epoch
       type: array
@@ -5381,16 +5408,16 @@ components:
             $ref: "#/components/schemas/blocks/items/properties/proto_minor"
           total_output:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Total output of the block (in number)
-            example: "92384672389"
+            example: 92384672389
           total_fees:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Total fees of the block (in number)
-            example: "2346834"
+            example: 2346834
           num_confirmations:
             type: number
             description: Number of confirmations for the block
@@ -5552,9 +5579,9 @@ components:
           address:
             $ref: "#/components/schemas/utxo_infos/items/properties/address"
           balance:
-            type: string
+            type: number
             description: Sum of all UTxO values beloning to address
-            example: "10723473983"
+            example: 10723473983
           stake_address:
             anyOf:
               - $ref: "#/components/schemas/account_history/items/properties/stake_address"
@@ -5687,50 +5714,50 @@ components:
               - $ref: "#/components/schemas/pool_list/items/properties/pool_id_bech32"
               - type: "null"
           total_balance:
-            type: string
+            type: number
             description: Total balance of the account including UTxO, rewards, MIRs, proposal refunds and direct deposits (in number)
-            example: "207116800428"
+            example: 207116800428
           withdrawable_balance:
-            type: string
+            type: number
             description: Amount the account can withdraw now, which is its rewards, MIRs, proposal refunds and direct deposits less its withdrawals
-            example: "44352623297"
+            example: 44352623297
           utxo:
-            type: string
+            type: number
             description: Total UTxO balance of the account
-            example: "162764177131"
+            example: 162764177131
           rewards:
-            type: string
+            type: number
             description: Total rewards earned by the account
-            example: "56457728047"
+            example: 56457728047
           withdrawals:
-            type: string
+            type: number
             description: Total rewards withdrawn by the account
-            example: "12105104750"
+            example: 12105104750
           rewards_available:
-            type: string
+            type: number
             deprecated: true
             description: Deprecated, use withdrawable_balance, which holds the same figure. This field will be removed in a later release
-            example: "44352623297"
+            example: 44352623297
           deposit:
-            type: string
+            type: number
             description: Stake Registration deposit for the account
-            example: "2000000"
+            example: 2000000
           direct_deposit:
-            type: string
+            type: number
             description: Total lovelace paid straight into the account by direct deposits (CIP-159)
-            example: "1000000000"
+            example: 1000000000
           reserves:
-            type: string
+            type: number
             description: Total reserves MIR value of the account
-            example: "0"
+            example: 0
           treasury:
-            type: string
+            type: number
             description: Total treasury MIR value of the account
-            example: "0"
+            example: 0
           proposal_refund:
-            type: string
+            type: number
             description: Total proposal refund for this account
-            example: "0"
+            example: 0
     account_rewards:
       description: Array of reward history information
       type: array
@@ -5749,7 +5776,7 @@ components:
                 spendable_epoch:
                   $ref: "#/components/schemas/reserve_withdrawals/items/properties/spendable_epoch"
                 amount:
-                  type: string
+                  type: number
                   description: Amount of rewards earned (in number)
                 type:
                   type: string
@@ -5773,7 +5800,7 @@ components:
           spendable_epoch:
             $ref: "#/components/schemas/reserve_withdrawals/items/properties/spendable_epoch"
           amount:
-            type: string
+            type: number
             description: Amount of rewards earned (in number)
           type:
             type: string
@@ -5863,9 +5890,9 @@ components:
           parent_tx_hash:
             $ref: "#/components/schemas/tx_info/items/properties/parent_tx_hash"
           amount:
-            type: string
+            type: number
             description: Deposited amount (in numbers)
-            example: "1000000000"
+            example: 1000000000
           epoch_no:
             $ref: "#/components/schemas/blocks/items/properties/epoch_no"
           block_height:
@@ -5925,7 +5952,7 @@ components:
                   description: Epoch number
                   example: 301
                 active_stake:
-                  type: string
+                  type: number
                   description: Active stake amount (in numbers)
                   example: 682334162
     account_stake_history:
@@ -5946,7 +5973,7 @@ components:
             description: Epoch number
             example: 301
           active_stake:
-            type: string
+            type: number
             description: Active stake amount (in numbers)
             example: 682334162
 
@@ -5987,23 +6014,23 @@ components:
             description: Size in bytes of transaction
             example: 391
           total_output:
-            type: string
+            type: number
             description: Total sum of all transaction outputs (in numbers)
-            example: "157832856"
+            example: 157832856
           fee:
-            type: string
+            type: number
             description: Total Transaction fee (in numbers)
-            example: "172761"
+            example: 172761
           treasury_donation:
-            type: string
+            type: number
             description: Total Donation to on-chain treasury (in numbers)
-            example: "0"
+            example: 0
           deposit:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: Total Deposits included in transaction (for example, if it is registering a pool/key). Null for a Dijkstra sub-transaction, because the deposit for the whole batch is recorded on its top-level transaction
-            example: "0"
+            example: 0
           invalid_before:
             anyOf:
               - type: string
@@ -6085,9 +6112,9 @@ components:
                 tx_index:
                   $ref: "#/components/schemas/utxo_infos/items/properties/tx_index"
                 value:
-                  type: string
+                  type: number
                   description: Total sum of ADA on the UTxO
-                  example: "157832856"
+                  example: 157832856
                 datum_hash:
                   anyOf:
                     - type: string
@@ -6147,9 +6174,9 @@ components:
               type: object
               properties:
                 amount:
-                  type: string
+                  type: number
                   description: Withdrawal amount (in numbers)
-                  example: "9845162"
+                  example: 9845162
                 stake_addr:
                   type: string
                   description: A Cardano staking address (reward account, bech32 encoded)
@@ -6163,9 +6190,9 @@ components:
               type: object
               properties:
                 amount:
-                  type: string
+                  type: number
                   description: Deposited amount (in numbers)
-                  example: "1000000000"
+                  example: 1000000000
                 stake_addr:
                   $ref: "#/components/schemas/tx_info/items/properties/withdrawals/items/properties/stake_addr"
           account_balance_intervals:
@@ -6184,19 +6211,19 @@ components:
                   example: false
                 lower_bound:
                   anyOf:
-                    - type: string
+                    - type: number
                     - type: "null"
                   description: Inclusive lower bound (in numbers), or null for none
-                  example: "5000000"
+                  example: 5000000
                 upper_bound:
                   anyOf:
-                    - type: string
+                    - type: number
                     - type: "null"
                   description: Exclusive upper bound (in numbers), or null for none
                   example: null
                 exact_value:
                   anyOf:
-                    - type: string
+                    - type: number
                     - type: "null"
                   description: Exact balance required (in numbers), set only when both bounds are null
                   example: null
@@ -6216,9 +6243,9 @@ components:
                 decimals:
                   $ref: "#/components/schemas/asset_info/items/properties/token_registry_metadata/properties/decimals"
                 quantity:
-                  type: string
+                  type: number
                   description: Quantity of minted assets (negative on burn)
-                  example: "1"
+                  example: 1
           metadata:
             allOf:
               - $ref: "#/components/schemas/tx_metadata/items/properties/metadata"
@@ -6495,7 +6522,7 @@ components:
                 tx_index:
                   $ref: "#/components/schemas/utxo_infos/items/properties/tx_index"
                 value:
-                  type: string
+                  type: number
                   description: Total sum of ADA on the UTxO
                   example: 157832856
           outputs:
@@ -6623,9 +6650,9 @@ components:
                 decimals:
                   $ref: "#/components/schemas/asset_info/items/properties/token_registry_metadata/properties/decimals"
                 quantity:
-                  type: string
+                  type: number
                   description: Quantity of assets on the UTxO
-                  example: "1"
+                  example: 1
           is_spent:
             type: boolean
             description: True if the UTxO has been spent
@@ -6737,9 +6764,9 @@ components:
           stake_address:
             $ref: "#/components/schemas/address_info/items/properties/stake_address"
           quantity:
-            type: string
+            type: number
             description: Asset balance on the payment address
-            example: "23"
+            example: 23
     asset_nft_address:
       description: An array of payment addresses holding the given token
       type: array
@@ -6804,9 +6831,9 @@ components:
             description: Hash of the latest mint transaction (with metadata if found for asset)
             example: cb07b7e51b77079776c4a78f2daf8f14f9945d2b047da7bfcb71d7fbb9f86712
           total_supply:
-            type: string
+            type: number
             description: Total supply for the asset
-            example: "35000"
+            example: 35000
           mint_cnt:
             type: number
             description: Count of total mint transactions
@@ -6908,9 +6935,9 @@ components:
                 block_time:
                   $ref: "#/components/schemas/blocks/items/properties/block_time"
                 quantity:
-                  type: string
+                  type: number
                   description: Quantity minted/burned (negative numbers indicate burn transactions)
-                  example: "-10"
+                  example: -10
                 metadata:
                   type: array
                   description: Array of Transaction Metadata for given transaction
@@ -7021,10 +7048,10 @@ components:
             example: registered
           deposit:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: DRep's registration deposit  in number
-            example: "500000000"
+            example: 500000000
           active:
             type: boolean
             description: Flag to show if the DRep is  (i.e. not expired)
@@ -7036,9 +7063,9 @@ components:
             description: After which epoch DRep is considered inactive.
             example: 410
           amount:
-            type: string
+            type: number
             description: The total amount of voting power this DRep is delegated.
-            example: "599496769641"
+            example: 599496769641
           meta_url:
             anyOf:
               - type: string
@@ -7063,9 +7090,9 @@ components:
           epoch_no:
             $ref: "#/components/schemas/blocks/items/properties/epoch_no"
           amount:
-            type: string
+            type: number
             description: The total amount of voting power between all DReps including pre-defined roles for the epoch.
-            example: "599496769641"
+            example: 599496769641
           dreps:
             type: number
             description: The total number of DReps with vote power for the epoch.
@@ -7278,10 +7305,10 @@ components:
             $ref: "#/components/schemas/blocks/items/properties/epoch_no"
           amount:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: The voting power for the DRep
-            example: "14231445553"
+            example: 14231445553
     drep_votes:
       description: List of all votes casted by requested delegated representative (DRep)
       type: array
@@ -7317,10 +7344,10 @@ components:
             $ref: "#/components/schemas/blocks/items/properties/epoch_no"
           amount:
             anyOf:
-              - type: string
+              - type: number
               - type: "null"
             description: The voting power for the pool for the epoch
-            example: "11231445553"
+            example: 11231445553
     pool_votes:
       description: List of all votes casted by requested pool
       type: array
@@ -7431,8 +7458,8 @@ components:
                 stake_address:
                   $ref: "#/components/schemas/account_history/items/properties/stake_address"
                 amount:
-                  type: string
-                  example: "31235800000"
+                  type: number
+                  example: 31235800000
           param_proposal:
             description: If not null, the proposed new parameter set. A proposed cost model is given in full as cost_model
             anyOf:
@@ -7460,13 +7487,13 @@ components:
             description: Number of 'yes' votes casted by dreps
             example: 7
           drep_active_yes_vote_power:
-            type: string
+            type: number
             description: Power of 'yes' votes that were explicitly cast
-            example: "31231231231"
+            example: 31231231231
           drep_yes_vote_power:
-            type: string
+            type: number
             description: Power of 'yes' votes from dreps (includes explicit yes and inferred via other means)
-            example: "31146839512742"
+            example: 31146839512742
           drep_yes_pct:
             type: number
             description: Percentage of 'yes' votes from dreps
@@ -7476,13 +7503,13 @@ components:
             description: Number of 'no' votes casted by dreps
             example: 0
           drep_active_no_vote_power:
-            type: string
+            type: number
             description: Power of 'no' votes that were explicitly cast
-            example: "2012312393392"
+            example: 2012312393392
           drep_no_vote_power:
-            type: string
+            type: number
             description: Power of 'no' votes from dreps (includes explicit no and inferred via other means)
-            example: "20148194577715"
+            example: 20148194577715
           drep_no_pct:
             type: number
             description: Percentage of 'no' votes from dreps
@@ -7492,29 +7519,29 @@ components:
             description: Number of active 'abstain' votes from dreps
             example: 5
           drep_active_abstain_vote_power:
-            type: string
+            type: number
             description: Power of 'abstain' votes that were explicitly cast
-            example: "123321123321"
+            example: 123321123321
           drep_always_no_confidence_vote_power:
-            type: string
+            type: number
             description: Power of votes delegated to 'always_no_confidence' predefined drep
-            example: "9999"
+            example: 9999
           drep_always_abstain_vote_power:
-            type: string
+            type: number
             description: Power of votes delegated to 'always_abstain' predefined drep
-            example: "87654321"
+            example: 87654321
           pool_yes_votes_cast:
             type: number
             description: Number of 'yes' votes casted by pools
             example: 1
           pool_active_yes_vote_power:
-            type: string
+            type: number
             description: Power of 'yes' pool votes that were explicitly cast
-            example: "123123123"
+            example: 123123123
           pool_yes_vote_power:
-            type: string
+            type: number
             description: Power of 'yes' votes from pools (includes explicit yes and inferred via other means)
-            example: "5234000000"
+            example: 5234000000
           pool_yes_pct:
             type: number
             description: Percentage of 'yes' votes from pools
@@ -7524,13 +7551,13 @@ components:
             description: Number of 'no' votes casted by pools
             example: 0
           pool_active_no_vote_power:
-            type: string
+            type: number
             description: Power of 'no' pool votes that were explicitly cast
-            example: "0"
+            example: 0
           pool_no_vote_power:
-            type: string
+            type: number
             description: Power of 'no' votes from pools (includes explicit no and inferred via other means)
-            example: "0"
+            example: 0
           pool_no_pct:
             type: number
             description: Percentage of 'no' votes from pools
@@ -7540,25 +7567,25 @@ components:
             description: Percentage of 'abstain' votes from pools
             example: 0
           pool_active_abstain_vote_power:
-            type: string
+            type: number
             description: Power of 'abstain' pool votes that were explicitly cast
-            example: "12312312312"
+            example: 12312312312
           pool_passive_always_abstain_votes_assigned:
             type: number
             description: Number of non-voting SPO pool reward addresses delegating to 'always_abstain' drep
             example: 1
           pool_passive_always_abstain_vote_power:
-            type: string
+            type: number
             description: Combined power of non-voting SPO pool votes where reward addresses delegate to 'always_abstain'
-            example: "12312312"
+            example: 12312312
           pool_passive_always_no_confidence_votes_assigned:
             type: number
             description: Number of non-voting SPO pool reward addresses delegating to 'always_no_confidence' drep
             example: 10
           pool_passive_always_no_confidence_vote_power:
-            type: string
+            type: number
             description: Combined power of non-voting SPO pool votes where reward addresses delegate to 'always_no_confidence'
-            example: "321321"
+            example: 321321
           committee_yes_votes_cast:
             type: number
             description: Number of 'yes' votes casted by committee
@@ -7788,9 +7815,9 @@ components:
                   description: The budget in Cpu steps to run a script
                   example: 211535239
                 fee:
-                  type: string
+                  type: number
                   description: The budget in fees to run a script - the fees depend on the ExUnits and the current prices
-                  example: "45282"
+                  example: 45282
                 purpose:
                   type: string
                   description: What kind of validation this redeemer is used for

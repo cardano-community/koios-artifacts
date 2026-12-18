@@ -3,8 +3,8 @@ RETURNS TABLE (
   pool_id_bech32 varchar,
   stake_address varchar,
   epoch_no bigint,
-  declared_pledge text,
-  active_stake text
+  declared_pledge numeric,
+  active_stake numeric
 )
 LANGUAGE sql STABLE
 AS $$
@@ -12,8 +12,8 @@ AS $$
     ph.view AS pool_id_bech32,
     sa.view AS stake_address,
     es.epoch_no::bigint,
-    pu.pledge::text AS declared_pledge,
-    SUM(es.amount)::text AS active_stake
+    pu.pledge::numeric AS declared_pledge,
+    SUM(es.amount)::numeric AS active_stake
   FROM pool_hash AS ph
     INNER JOIN pool_update AS pu ON pu.hash_id = ph.id
     -- only use last pool_update record for a given active_epoch_no in case multiple were submitted within one epoch

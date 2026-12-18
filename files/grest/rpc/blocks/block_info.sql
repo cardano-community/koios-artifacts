@@ -17,8 +17,8 @@ RETURNS TABLE (
   pool varchar,
   proto_major word31type,
   proto_minor word31type,
-  total_output text,
-  total_fees text,
+  total_output numeric,
+  total_fees numeric,
   num_confirmations integer,
   parent_hash text,
   child_hash text
@@ -68,8 +68,8 @@ BEGIN
     cardano.bech32_encode('pool', ph.hash_raw)::varchar AS pool,
     b.proto_major,
     b.proto_minor,
-    block_data.total_output::text,
-    block_data.total_fees::text,
+    block_data.total_output::numeric,
+    block_data.total_fees::numeric,
     (_curr_block_no - b.block_no) AS num_confirmations,
     (
       SELECT ENCODE(tb.hash::bytea, 'hex')

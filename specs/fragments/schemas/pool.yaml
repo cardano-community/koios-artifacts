@@ -78,23 +78,23 @@
           description: Margin (decimal format)
           example: 0.125
         fixed_cost:
-          type: string
+          type: number
           description: Pool fixed cost per epoch (in numbers)
-          example: "340000000"
+          example: 340000000
         pool_fees:
-          type: string
+          type: number
           description: Total amount of fees earned by pool owners in that epoch (in numbers)
-          example: "123327382"
+          example: 123327382
         deleg_rewards:
-          type: string
+          type: number
           description: Total amount of rewards earned by delegators in that epoch (in numbers)
-          example: "123456789123"
+          example: 123456789123
         member_rewards:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Total amount of rewards earned by members (delegator - owner) in that epoch (in numbers)
-          example: "123456780123"
+          example: 123456780123
         epoch_ros:
           type: number
           description: Annualized ROS (return on staking) for delegators for this epoch
@@ -147,22 +147,22 @@
           example: 0.1
         fixed_cost:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Pool fixed cost per epoch
-          example: "500000000"
+          example: 500000000
         pledge:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Pool pledge in number
-          example: "64000000000000"
+          example: 64000000000000
         deposit:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Pool's registration deposit in number
-          example: "500000000"
+          example: 500000000
         bls_key:
           anyOf:
             - type: string
@@ -288,10 +288,10 @@
           example: 8
         active_stake:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Amount of delegated stake to this pool at the time of epoch snapshot
-          example: "64328627680963"
+          example: 64328627680963
         sigma:
           anyOf:
             - type: number
@@ -306,16 +306,16 @@
           example: 4509
         live_pledge:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Summary of account balance for all pool owner's
-          example: "64328594406327"
+          example: 64328594406327
         live_stake:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Pool live stake
-          example: "64328627680963"
+          example: 64328627680963
         live_delegators:
           type: number
           description: Pool live delegator count
@@ -328,10 +328,10 @@
           example: 94.52
         voting_power:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Current voting power (lovelaces) of this stake pool
-          example: "123456789"
+          example: 123456789
   pool_snapshot:
     type: array
     items:
@@ -349,13 +349,13 @@
         nonce:
           $ref: "#/components/schemas/epoch_params/items/properties/nonce"
         pool_stake:
-          type: string
+          type: number
           description: Pool's Active Stake for the given epoch
-          example: "100000000000"
+          example: 100000000000
         active_stake:
-          type: string
+          type: number
           description: Total Active Stake for the given epoch
-          example: "103703246364020"
+          example: 103703246364020
   pool_delegators:
     description: Array of live pool delegators
     type: array
@@ -365,9 +365,9 @@
         stake_address:
           $ref: "#/components/schemas/account_history/items/properties/stake_address"
         amount:
-          type: string
+          type: number
           description: Current delegator live stake (in number)
-          example: "64328591517480"
+          example: 64328591517480
         active_epoch_no:
           type: number
           description: Epoch number in which the delegation becomes active
@@ -385,9 +385,9 @@
         epoch_no:
           $ref: "#/components/schemas/epoch_info/items/properties/epoch_no"
         active_stake:
-          type: string
+          type: number
           description: Total active stake of the epoch (in numbers)
-          example: "21250000000000000"
+          example: 21250000000000000
         pool_count:
           type: number
           description: Number of pools with active stake in the epoch
@@ -397,9 +397,9 @@
           description: Number of those pools whose registration in force for the epoch declares a BLS key
           example: 640
         bls_stake:
-          type: string
+          type: number
           description: Active stake held by pools with a BLS key (in numbers)
-          example: "18062500000000000"
+          example: 18062500000000000
         bls_stake_share:
           anyOf:
             - type: number
@@ -545,11 +545,10 @@
           $ref: "#/components/schemas/pool_info/items/properties/reward_addr"
         deposit:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
-          type: string
           description: Pool Deposit (if registering) associated with this pool Update
-          example: "500000000"
+          example: 500000000
         bls_key:
           anyOf:
             - type: string

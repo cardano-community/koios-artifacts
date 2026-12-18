@@ -3,7 +3,7 @@ RETURNS TABLE (
   stake_address varchar,
   earned_epoch bigint,
   spendable_epoch bigint,
-  amount text,
+  amount numeric,
   type text,
   pool_id_bech32 varchar
 )
@@ -23,7 +23,7 @@ AS $$
     all_rewards.stake_address,
     all_rewards.earned_epoch,
     all_rewards.spendable_epoch,
-    all_rewards.amount::text,
+    all_rewards.amount::numeric,
     all_rewards.type::text,
     all_rewards.pool_id_bech32::varchar
   FROM (

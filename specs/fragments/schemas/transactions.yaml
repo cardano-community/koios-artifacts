@@ -35,23 +35,23 @@
           description: Size in bytes of transaction
           example: 391
         total_output:
-          type: string
+          type: number
           description: Total sum of all transaction outputs (in numbers)
-          example: "157832856"
+          example: 157832856
         fee:
-          type: string
+          type: number
           description: Total Transaction fee (in numbers)
-          example: "172761"
+          example: 172761
         treasury_donation:
-          type: string
+          type: number
           description: Total Donation to on-chain treasury (in numbers)
-          example: "0"
+          example: 0
         deposit:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Total Deposits included in transaction (for example, if it is registering a pool/key). Null for a Dijkstra sub-transaction, because the deposit for the whole batch is recorded on its top-level transaction
-          example: "0"
+          example: 0
         invalid_before:
           anyOf:
             - type: string
@@ -133,9 +133,9 @@
               tx_index:
                 $ref: "#/components/schemas/utxo_infos/items/properties/tx_index"
               value:
-                type: string
+                type: number
                 description: Total sum of ADA on the UTxO
-                example: "157832856"
+                example: 157832856
               datum_hash:
                 anyOf:
                   - type: string
@@ -195,9 +195,9 @@
             type: object
             properties:
               amount:
-                type: string
+                type: number
                 description: Withdrawal amount (in numbers)
-                example: "9845162"
+                example: 9845162
               stake_addr:
                 type: string
                 description: A Cardano staking address (reward account, bech32 encoded)
@@ -211,9 +211,9 @@
             type: object
             properties:
               amount:
-                type: string
+                type: number
                 description: Deposited amount (in numbers)
-                example: "1000000000"
+                example: 1000000000
               stake_addr:
                 $ref: "#/components/schemas/tx_info/items/properties/withdrawals/items/properties/stake_addr"
         account_balance_intervals:
@@ -232,19 +232,19 @@
                 example: false
               lower_bound:
                 anyOf:
-                  - type: string
+                  - type: number
                   - type: "null"
                 description: Inclusive lower bound (in numbers), or null for none
-                example: "5000000"
+                example: 5000000
               upper_bound:
                 anyOf:
-                  - type: string
+                  - type: number
                   - type: "null"
                 description: Exclusive upper bound (in numbers), or null for none
                 example: null
               exact_value:
                 anyOf:
-                  - type: string
+                  - type: number
                   - type: "null"
                 description: Exact balance required (in numbers), set only when both bounds are null
                 example: null
@@ -264,9 +264,9 @@
               decimals:
                 $ref: "#/components/schemas/asset_info/items/properties/token_registry_metadata/properties/decimals"
               quantity:
-                type: string
+                type: number
                 description: Quantity of minted assets (negative on burn)
-                example: "1"
+                example: 1
         metadata:
           allOf:
             - $ref: "#/components/schemas/tx_metadata/items/properties/metadata"
@@ -543,7 +543,7 @@
               tx_index:
                 $ref: "#/components/schemas/utxo_infos/items/properties/tx_index"
               value:
-                type: string
+                type: number
                 description: Total sum of ADA on the UTxO
                 example: 157832856
         outputs:
@@ -671,9 +671,9 @@
               decimals:
                 $ref: "#/components/schemas/asset_info/items/properties/token_registry_metadata/properties/decimals"
               quantity:
-                type: string
+                type: number
                 description: Quantity of assets on the UTxO
-                example: "1"
+                example: 1
         is_spent:
           type: boolean
           description: True if the UTxO has been spent

@@ -7,7 +7,7 @@ RETURNS TABLE (
   proposal_type text,
   proposal_description jsonb,
   previous_gov_action_proposal_id text,
-  deposit text,
+  deposit numeric,
   return_address text,
   proposed_epoch integer,
   ratified_epoch integer,
@@ -37,7 +37,7 @@ AS $$
       WHEN gap.prev_gov_action_proposal IS NULL THEN NULL
       ELSE grest.cip129_to_gov_action_id(prev_tx.hash, prev_gap.index)
     END AS previous_gov_action_proposal_id,
-    gap.deposit::text,
+    gap.deposit::numeric,
     grest.cip5_hex_to_stake_addr(sa.hash_raw)::text,
     b.epoch_no,
     gap.ratified_epoch,
@@ -57,7 +57,7 @@ AS $$
             FROM stake_address AS sa2
             WHERE sa2.id = tw.stake_address_id
           ),
-        'amount', tw.amount::text
+        'amount', tw.amount
         ))::jsonb, '[]'::jsonb)
         FROM public.treasury_withdrawal tw WHERE tw.gov_action_proposal_id = gap.id
     ) AS withdrawal,

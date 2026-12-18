@@ -5,7 +5,7 @@ RETURNS TABLE (
   asset_name text,
   fingerprint varchar,
   decimals integer,
-  quantity text
+  quantity numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -37,7 +37,7 @@ BEGIN
       ENCODE(aa.name, 'hex') AS asset_name,
       aa.fingerprint AS fingerprint,
       aa.decimals AS decimals,
-      aa.quantity::text AS quantity
+      aa.quantity::numeric AS quantity
     FROM _all_assets AS aa
     ORDER BY aa.address;
 END;

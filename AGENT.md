@@ -198,15 +198,15 @@ Stake account queries. These functions query by stake address (not payment addre
   "status": "registered",
   "delegated_pool": "pool1...",
   "delegated_drep": "drep1...",
-  "total_balance": "5000000",
-  "utxo": "3000000",
-  "rewards": "1500000",
-  "withdrawals": "0",
-  "rewards_available": "1500000",
-  "deposit": "2000000",
-  "reserves": "0",
-  "treasury": "0",
-  "proposal_refund": "0"
+  "total_balance": 5000000,
+  "utxo": 3000000,
+  "rewards": 1500000,
+  "withdrawals": 0,
+  "rewards_available": 1500000,
+  "deposit": 2000000,
+  "reserves": 0,
+  "treasury": 0,
+  "proposal_refund": 0
 }
 ```
 
@@ -294,8 +294,8 @@ Block information and queries.
   "pool": "pool1...",
   "proto_major": 8,
   "proto_minor": 0,
-  "total_output": "5000000000",
-  "total_fees": "2500000",
+  "total_output": 5000000000,
+  "total_fees": 2500000,
   "num_confirmations": 100,
   "parent_hash": "def456...",
   "child_hash": "ghi789..."
@@ -354,10 +354,10 @@ Governance queries for Cardano Conway era (CIP-1694).
   "hex": "...",
   "has_script": false,
   "drep_status": "registered",
-  "deposit": "500000000",
+  "deposit": 500000000,
   "active": true,
   "expires_epoch_no": 500,
-  "amount": "1000000000",
+  "amount": 1000000000,
   "meta_url": "https://...",
   "meta_hash": "..."
 }

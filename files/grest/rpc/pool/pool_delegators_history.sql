@@ -1,7 +1,7 @@
 CREATE OR REPLACE FUNCTION grest.pool_delegators_history(_pool_bech32 text, _epoch_no word31type DEFAULT NULL)
 RETURNS TABLE (
   stake_address varchar,
-  amount text,
+  amount numeric,
   epoch_no word31type
 )
 LANGUAGE plpgsql
@@ -14,7 +14,7 @@ BEGIN
   RETURN QUERY
     SELECT
       grest.cip5_hex_to_stake_addr(sa.hash_raw)::varchar,
-      es.amount::text,
+      es.amount::numeric,
       es.epoch_no
     FROM public.epoch_stake AS es
     INNER JOIN public.stake_address AS sa ON es.addr_id = sa.id

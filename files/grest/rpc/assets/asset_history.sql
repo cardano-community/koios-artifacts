@@ -38,7 +38,7 @@ BEGIN
         tx.id,
         ENCODE(tx.hash, 'hex') AS tx_hash,
         EXTRACT(EPOCH FROM b.time)::integer AS block_time,
-        mtm.quantity::text,
+        mtm.quantity::numeric,
         ( CASE WHEN tm.key IS NULL THEN JSONB_BUILD_ARRAY()
           ELSE
             JSONB_AGG(
