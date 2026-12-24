@@ -7,7 +7,6 @@ Provisioning scripts to run an instance are part of [guild-operators repo](https
 
 ```
 .
-├── grafana-dashboards/ # Grafana dashboards used for monitoring Koios nodes
 ├── html/               # HTML Page(s) used for https://api.koios.rest website
 ├── images/             # Images used for website (incl. projects building on Koios)
 ├── specs/              # Files used for creation of API Specs with examples
