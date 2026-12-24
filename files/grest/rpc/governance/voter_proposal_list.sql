@@ -6,7 +6,7 @@ RETURNS TABLE (
   proposal_index bigint,
   proposal_type govactiontype,
   proposal_description jsonb,
-  deposit text,
+  deposit numeric,
   return_address varchar,
   proposed_epoch word31type,
   ratified_epoch word31type,
@@ -62,7 +62,7 @@ BEGIN
       gap.index,
       gap.type,
       gap.description,
-      gap.deposit::text,
+      gap.deposit::numeric,
       grest.cip5_hex_to_stake_addr(sa.hash_raw)::varchar,
       b.epoch_no,
       gap.ratified_epoch,
@@ -83,7 +83,7 @@ BEGIN
               FROM stake_address AS sa2
               WHERE sa2.id = tw.stake_address_id
             ),
-            'amount', tw.amount::text
+            'amount', tw.amount
           ))::jsonb, '[]'::jsonb)
         FROM public.treasury_withdrawal AS tw WHERE tw.gov_action_proposal_id = gap.id
       ) AS withdrawal,

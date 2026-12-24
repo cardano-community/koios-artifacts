@@ -1,7 +1,7 @@
 CREATE OR REPLACE FUNCTION grest.pool_delegators(_pool_bech32 text)
 RETURNS TABLE (
   stake_address varchar,
-  amount text,
+  amount numeric,
   active_epoch_no bigint,
   latest_delegation_tx_hash text
 )
@@ -24,7 +24,7 @@ AS $$
 
     -- combine with registered delegations not in stake-dist-cache yet
     SELECT sa.id AS stake_address_id, sa.hash_raw AS stake_address_raw,
-      COALESCE(SUM(acc_utxos.value::numeric), 0) AS total_balance
+      COALESCE(SUM(acc_utxos.value), 0) AS total_balance
     FROM delegation AS d
     INNER JOIN stake_address AS sa ON d.addr_id = sa.id
     LEFT JOIN LATERAL
@@ -39,7 +39,7 @@ AS $$
   )
   SELECT DISTINCT ON (ad.stake_address_raw)
     grest.cip5_hex_to_stake_addr(ad.stake_address_raw)::varchar,
-    ad.total_balance::text,
+    ad.total_balance::numeric,
     d.active_epoch_no,
     ENCODE(tx.hash, 'hex')
   FROM _all_delegations AS ad
@@ -53,7 +53,7 @@ COMMENT ON FUNCTION grest.pool_delegators IS 'Return information about live dele
 CREATE OR REPLACE FUNCTION grest.pool_delegators_list(_pool_bech32 text)
 RETURNS TABLE (
   stake_address varchar,
-  amount text
+  amount numeric
 )
 LANGUAGE sql STABLE
 AS $$
@@ -71,7 +71,7 @@ AS $$
     UNION ALL
 
     SELECT sa.id AS stake_address_id, sa.hash_raw AS stake_address_raw,
-      COALESCE(SUM(acc_utxos.value::numeric), 0) AS total_balance
+      COALESCE(SUM(acc_utxos.value), 0) AS total_balance
     FROM delegation AS d
     INNER JOIN stake_address AS sa ON d.addr_id = sa.id
     LEFT JOIN LATERAL
@@ -86,7 +86,7 @@ AS $$
   )
   SELECT
     grest.cip5_hex_to_stake_addr(ad.stake_address_raw)::varchar,
-    ad.total_balance::text
+    ad.total_balance::numeric
   FROM _all_delegations AS ad;
 $$;
 

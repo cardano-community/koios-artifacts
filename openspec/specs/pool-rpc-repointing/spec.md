@@ -78,8 +78,7 @@ be preserved. No new columns SHALL be added.
 
 ### Requirement: grest-pool-list-ticker-repointed
 
-Both overloads of `grest.pool_list(...)` (`_lovelace_numeric boolean DEFAULT NULL` and
-`_lovelace_numeric boolean`) SHALL source the `ticker varchar` column from
+`grest.pool_list()` SHALL source the `ticker varchar` column from
 `grest.pool_offchain_metadata.meta_json->>'ticker'` (when the row exists) instead of
 `public.off_chain_pool_data.ticker_name`. When `pom` is NULL, `ticker` SHALL be NULL.
 

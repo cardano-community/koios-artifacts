@@ -5,9 +5,9 @@ RETURNS TABLE (
   active_epoch_no bigint,
   vrf_key_hash text,
   margin double precision,
-  fixed_cost text,
-  pledge text,
-  deposit text,
+  fixed_cost numeric,
+  pledge numeric,
+  deposit numeric,
   bls_key text,
   bls_key_pop text,
   reward_addr varchar,
@@ -21,14 +21,14 @@ RETURNS TABLE (
   retiring_epoch word31type,
   op_cert text,
   op_cert_counter word63type,
-  active_stake text,
+  active_stake numeric,
   sigma numeric,
   block_count numeric,
-  live_pledge text,
-  live_stake text,
+  live_pledge numeric,
+  live_stake numeric,
   live_delegators bigint,
   live_saturation numeric,
-  voting_power text
+  voting_power numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -67,9 +67,9 @@ BEGIN
       pu.active_epoch_no,
       ENCODE(pu.vrf_key_hash, 'hex') AS vrf_key_hash,
       pu.margin,
-      pu.fixed_cost::text,
-      pu.pledge::text,
-      pool_reg_data.deposit::text,
+      pu.fixed_cost::numeric,
+      pu.pledge::numeric,
+      pool_reg_data.deposit::numeric,
       -- from the current registration only: re-registering without a BLS key removes it
       ENCODE(pu.bls_key, 'hex') AS bls_key,
       ENCODE(pu.bls_key_pop, 'hex') AS bls_key_pop,
@@ -99,14 +99,14 @@ BEGIN
       api.retiring_epoch,
       ENCODE(block_data.op_cert::bytea, 'hex'),
       block_data.op_cert_counter,
-      active_stake.as_sum::text,
+      active_stake.as_sum::numeric,
       active_stake.as_sum / epoch_stake.es_sum,
       block_data.cnt,
-      live.pledge::text,
-      live.stake::text,
+      live.pledge::numeric,
+      live.stake::numeric,
       live.delegators,
       ROUND((live.stake / _saturation_limit) * 100, 2),
-      pst.voting_power::text
+      pst.voting_power::numeric
     FROM _all_pool_info AS api
     LEFT JOIN public.pool_hash AS ph ON ph.id = api.pool_hash_id
     LEFT JOIN public.pool_update AS pu ON pu.id = api.update_id
@@ -158,8 +158,8 @@ BEGIN
           THEN NULL
         ELSE
           SUM(
-            CASE WHEN amount::numeric >= 0
-              THEN amount::numeric
+            CASE WHEN amount >= 0
+              THEN amount
               ELSE 0
             END
           )::lovelace
@@ -174,7 +174,7 @@ BEGIN
                 FROM public.pool_owner AS po
                 INNER JOIN public.stake_address AS sa ON sa.id = po.addr_id
                 WHERE po.pool_update_id = api.update_id
-              ) THEN amount::numeric
+              ) THEN amount
             ELSE 0
           END)::lovelace
         END AS pledge

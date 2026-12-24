@@ -25,7 +25,7 @@ BEGIN
         JSONB_BUILD_OBJECT(
           'earned_epoch', all_rewards.earned_epoch,
           'spendable_epoch', all_rewards.spendable_epoch,
-          'amount', all_rewards.amount::text,
+          'amount', all_rewards.amount,
           'type', all_rewards.type,
           'pool_id', CASE WHEN all_rewards.pool_id_raw IS NULL THEN NULL ELSE cardano.bech32_encode('pool', all_rewards.pool_id_raw) END
         )

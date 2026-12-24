@@ -4,17 +4,17 @@ RETURNS TABLE (
   status text,
   delegated_pool varchar,
   delegated_drep text,
-  total_balance text,
-  withdrawable_balance text,
-  utxo text,
-  rewards text,
-  withdrawals text,
-  rewards_available text,
-  deposit text,
-  direct_deposit text,
-  reserves text,
-  treasury text,
-  proposal_refund text
+  total_balance numeric,
+  withdrawable_balance numeric,
+  utxo numeric,
+  rewards numeric,
+  withdrawals numeric,
+  rewards_available numeric,
+  deposit numeric,
+  direct_deposit numeric,
+  reserves numeric,
+  treasury numeric,
+  proposal_refund numeric
 )
 LANGUAGE plpgsql
 AS $$
@@ -40,18 +40,18 @@ BEGIN
       END AS status,
       pool_t.delegated_pool,
       vote_t.delegated_drep,
-      (COALESCE(utxo_t.utxo, 0) + COALESCE(dir_deposit.deposit,0) + COALESCE(rewards_t.rewards, 0) + COALESCE(reserves_t.reserves, 0) + COALESCE(treasury_t.treasury, 0) + COALESCE(proposal_refund_t.proposal_refund, 0) - COALESCE(withdrawals_t.withdrawals, 0))::text AS total_balance,
-      (COALESCE(rewards_t.rewards, 0) + COALESCE(dir_deposit.deposit,0) + COALESCE(reserves_t.reserves, 0) + COALESCE(treasury_t.treasury, 0) + COALESCE(proposal_refund_t.proposal_refund, 0) - COALESCE(withdrawals_t.withdrawals, 0))::text AS withdrawable_balance,
-      COALESCE(utxo_t.utxo, 0)::text AS utxo,
-      COALESCE(rewards_t.rewards, 0)::text AS rewards,
-      COALESCE(withdrawals_t.withdrawals, 0)::text AS withdrawals,
+      (COALESCE(utxo_t.utxo, 0) + COALESCE(dir_deposit.deposit,0) + COALESCE(rewards_t.rewards, 0) + COALESCE(reserves_t.reserves, 0) + COALESCE(treasury_t.treasury, 0) + COALESCE(proposal_refund_t.proposal_refund, 0) - COALESCE(withdrawals_t.withdrawals, 0))::numeric AS total_balance,
+      (COALESCE(rewards_t.rewards, 0) + COALESCE(dir_deposit.deposit,0) + COALESCE(reserves_t.reserves, 0) + COALESCE(treasury_t.treasury, 0) + COALESCE(proposal_refund_t.proposal_refund, 0) - COALESCE(withdrawals_t.withdrawals, 0))::numeric AS withdrawable_balance,
+      COALESCE(utxo_t.utxo, 0)::numeric AS utxo,
+      COALESCE(rewards_t.rewards, 0)::numeric AS rewards,
+      COALESCE(withdrawals_t.withdrawals, 0)::numeric AS withdrawals,
       -- Deprecated: the same figure as withdrawable_balance, kept for one release so existing clients keep working
-      (COALESCE(rewards_t.rewards, 0) + COALESCE(dir_deposit.deposit,0) + COALESCE(reserves_t.reserves, 0) + COALESCE(treasury_t.treasury, 0) + COALESCE(proposal_refund_t.proposal_refund, 0) - COALESCE(withdrawals_t.withdrawals, 0))::text AS rewards_available,
-      COALESCE(status_t.deposit,0)::text AS deposit,
-      COALESCE(dir_deposit.deposit,0)::text AS direct_deposit,
-      COALESCE(reserves_t.reserves, 0)::text AS reserves,
-      COALESCE(treasury_t.treasury, 0)::text AS treasury,
-      COALESCE(proposal_refund_t.proposal_refund, 0)::text AS proposal_refund
+      (COALESCE(rewards_t.rewards, 0) + COALESCE(dir_deposit.deposit,0) + COALESCE(reserves_t.reserves, 0) + COALESCE(treasury_t.treasury, 0) + COALESCE(proposal_refund_t.proposal_refund, 0) - COALESCE(withdrawals_t.withdrawals, 0))::numeric AS rewards_available,
+      COALESCE(status_t.deposit,0)::numeric AS deposit,
+      COALESCE(dir_deposit.deposit,0)::numeric AS direct_deposit,
+      COALESCE(reserves_t.reserves, 0)::numeric AS reserves,
+      COALESCE(treasury_t.treasury, 0)::numeric AS treasury,
+      COALESCE(proposal_refund_t.proposal_refund, 0)::numeric AS proposal_refund
     FROM
       (
         SELECT

@@ -7,7 +7,7 @@ RETURNS TABLE (
   cert_index integer,
   block_time integer,
   action text,
-  deposit text,
+  deposit numeric,
   meta_url text,
   meta_hash text,
   meta_json jsonb
@@ -26,7 +26,7 @@ AS $$
       WHEN dr.deposit > 0 THEN 'registered'
       ELSE 'deregistered'
     END AS action,
-    dr.deposit,
+    dr.deposit::numeric,
     va.url AS meta_url,
     ENCODE(va.data_hash, 'hex') AS meta_hash,
     ocvd.json AS meta_json

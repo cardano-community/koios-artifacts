@@ -11,13 +11,13 @@
         era:
           $ref: "#/components/schemas/era_summaries/items/properties/era"
         out_sum:
-          type: string
+          type: number
           description: Total output value across all transactions in epoch
-          example: "15432725054364942"
+          example: 15432725054364942
         fees:
-          type: string
+          type: number
           description: Total fees incurred by transactions in epoch
-          example: "74325855210"
+          example: 74325855210
         tx_count:
           type: number
           description: Number of transactions submitted in epoch, counting each Dijkstra sub-transaction (CIP-118) as its own transaction
@@ -44,22 +44,22 @@
           example: 1506635091
         active_stake:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Total active stake in epoch stake snapshot (null for pre-Shelley epochs)
-          example: "23395112387185880"
+          example: 23395112387185880
         total_rewards:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Total rewards earned in epoch (null for pre-Shelley epochs)
-          example: "252902897534230"
+          example: 252902897534230
         avg_blk_reward:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Average block reward for epoch (null for pre-Shelley epochs)
-          example: "660233450"
+          example: 660233450
   epoch_params:
     description: Epoch parameters (all fields nullable for pre-Shelley/Gougen epochs except first block hash)
     type: array
@@ -103,16 +103,16 @@
           example: 1100
         key_deposit:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: The amount (in number) required for a deposit to register a stake address
-          example: "2000000"
+          example: 2000000
         pool_deposit:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: The amount (in number) required for a deposit to register a stake pool
-          example: "500000000"
+          example: 500000000
         max_epoch:
           anyOf:
             - type: number
@@ -173,16 +173,16 @@
           example: 0
         min_utxo_value:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: The minimum value of a UTxO entry
-          example: "34482"
+          example: 34482
         min_pool_cost:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: The minimum pool cost
-          example: "340000000"
+          example: 340000000
         nonce:
           anyOf:
             - type: string
@@ -257,10 +257,10 @@
           example: 3
         coins_per_utxo_size:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: The cost per UTxO size
-          example: "34482"
+          example: 34482
         pvt_motion_no_confidence:
           anyOf:
             - type: number
@@ -365,13 +365,13 @@
           example: 14
         gov_action_deposit:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Governance action deposit.
           example: 100000000000
         drep_deposit:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: DRep deposit amount.
           example: 500000000
@@ -527,16 +527,16 @@
           example: 0.05
         ref_inputs_cost_per_multi_asset_policy:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Fee in lovelace per multi-asset policy in reference inputs. Defined in the ledger but not yet charged. Null before Dijkstra
-          example: "0"
+          example: 0
         ref_inputs_cost_per_datum_byte:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: Fee in lovelace per datum byte in reference inputs. Defined in the ledger but not yet charged. Null before Dijkstra
-          example: "0"
+          example: 0
   epoch_block_protocols:
     description: Array of distinct block protocol versions counts in epoch
     type: array

@@ -25,10 +25,10 @@
           example: registered
         deposit:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: DRep's registration deposit  in number
-          example: "500000000"
+          example: 500000000
         active:
           type: boolean
           description: Flag to show if the DRep is  (i.e. not expired)
@@ -40,9 +40,9 @@
           description: After which epoch DRep is considered inactive.
           example: 410
         amount:
-          type: string
+          type: number
           description: The total amount of voting power this DRep is delegated.
-          example: "599496769641"
+          example: 599496769641
         meta_url:
           anyOf:
             - type: string
@@ -67,9 +67,9 @@
         epoch_no:
           $ref: "#/components/schemas/blocks/items/properties/epoch_no"
         amount:
-          type: string
+          type: number
           description: The total amount of voting power between all DReps including pre-defined roles for the epoch.
-          example: "599496769641"
+          example: 599496769641
         dreps:
           type: number
           description: The total number of DReps with vote power for the epoch.
@@ -282,10 +282,10 @@
           $ref: "#/components/schemas/blocks/items/properties/epoch_no"
         amount:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: The voting power for the DRep
-          example: "14231445553"
+          example: 14231445553
   drep_votes:
     description: List of all votes casted by requested delegated representative (DRep)
     type: array
@@ -321,10 +321,10 @@
           $ref: "#/components/schemas/blocks/items/properties/epoch_no"
         amount:
           anyOf:
-            - type: string
+            - type: number
             - type: "null"
           description: The voting power for the pool for the epoch
-          example: "11231445553"
+          example: 11231445553
   pool_votes:
     description: List of all votes casted by requested pool
     type: array
@@ -435,8 +435,8 @@
               stake_address:
                 $ref: "#/components/schemas/account_history/items/properties/stake_address"
               amount:
-                type: string
-                example: "31235800000"
+                type: number
+                example: 31235800000
         param_proposal:
           description: If not null, the proposed new parameter set. A proposed cost model is given in full as cost_model
           anyOf:
@@ -464,13 +464,13 @@
           description: Number of 'yes' votes casted by dreps
           example: 7
         drep_active_yes_vote_power:
-          type: string
+          type: number
           description: Power of 'yes' votes that were explicitly cast
-          example: "31231231231"
+          example: 31231231231
         drep_yes_vote_power:
-          type: string
+          type: number
           description: Power of 'yes' votes from dreps (includes explicit yes and inferred via other means)
-          example: "31146839512742"
+          example: 31146839512742
         drep_yes_pct:
           type: number
           description: Percentage of 'yes' votes from dreps
@@ -480,13 +480,13 @@
           description: Number of 'no' votes casted by dreps
           example: 0
         drep_active_no_vote_power:
-          type: string
+          type: number
           description: Power of 'no' votes that were explicitly cast
-          example: "2012312393392"
+          example: 2012312393392
         drep_no_vote_power:
-          type: string
+          type: number
           description: Power of 'no' votes from dreps (includes explicit no and inferred via other means)
-          example: "20148194577715"
+          example: 20148194577715
         drep_no_pct:
           type: number
           description: Percentage of 'no' votes from dreps
@@ -496,29 +496,29 @@
           description: Number of active 'abstain' votes from dreps
           example: 5
         drep_active_abstain_vote_power:
-          type: string
+          type: number
           description: Power of 'abstain' votes that were explicitly cast
-          example: "123321123321"
+          example: 123321123321
         drep_always_no_confidence_vote_power:
-          type: string
+          type: number
           description: Power of votes delegated to 'always_no_confidence' predefined drep
-          example: "9999"
+          example: 9999
         drep_always_abstain_vote_power:
-          type: string
+          type: number
           description: Power of votes delegated to 'always_abstain' predefined drep
-          example: "87654321"
+          example: 87654321
         pool_yes_votes_cast:
           type: number
           description: Number of 'yes' votes casted by pools
           example: 1
         pool_active_yes_vote_power:
-          type: string
+          type: number
           description: Power of 'yes' pool votes that were explicitly cast
-          example: "123123123"
+          example: 123123123
         pool_yes_vote_power:
-          type: string
+          type: number
           description: Power of 'yes' votes from pools (includes explicit yes and inferred via other means)
-          example: "5234000000"
+          example: 5234000000
         pool_yes_pct:
           type: number
           description: Percentage of 'yes' votes from pools
@@ -528,13 +528,13 @@
           description: Number of 'no' votes casted by pools
           example: 0
         pool_active_no_vote_power:
-          type: string
+          type: number
           description: Power of 'no' pool votes that were explicitly cast
-          example: "0"
+          example: 0
         pool_no_vote_power:
-          type: string
+          type: number
           description: Power of 'no' votes from pools (includes explicit no and inferred via other means)
-          example: "0"
+          example: 0
         pool_no_pct:
           type: number
           description: Percentage of 'no' votes from pools
@@ -544,25 +544,25 @@
           description: Percentage of 'abstain' votes from pools
           example: 0
         pool_active_abstain_vote_power:
-          type: string
+          type: number
           description: Power of 'abstain' pool votes that were explicitly cast
-          example: "12312312312"
+          example: 12312312312
         pool_passive_always_abstain_votes_assigned:
           type: number
           description: Number of non-voting SPO pool reward addresses delegating to 'always_abstain' drep
           example: 1
         pool_passive_always_abstain_vote_power:
-          type: string
+          type: number
           description: Combined power of non-voting SPO pool votes where reward addresses delegate to 'always_abstain'
-          example: "12312312"
+          example: 12312312
         pool_passive_always_no_confidence_votes_assigned:
           type: number
           description: Number of non-voting SPO pool reward addresses delegating to 'always_no_confidence' drep
           example: 10
         pool_passive_always_no_confidence_vote_power:
-          type: string
+          type: number
           description: Combined power of non-voting SPO pool votes where reward addresses delegate to 'always_no_confidence'
-          example: "321321"
+          example: 321321
         committee_yes_votes_cast:
           type: number
           description: Number of 'yes' votes casted by committee

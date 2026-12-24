@@ -101,6 +101,34 @@ info:
     # {"hash":"2eac97548829fc312858bc56a40f7ce3bf9b0ca27ee8530283ccebb3963de1c0","epoch_no":236,"abs_slot":16602308,"epoch_slot":13508,"block_height":5087136,"block_time":1608168599,"tx_count":1,"vrf_key":"vrf_vk18x0e7dx8j37gdxftnn8ru6jcxs7n6acdazc4ykeda2ygjwg9a7ls7ns699","pool":"pool155efqn9xpcf73pphkk88cmlkdwx4ulkg606tne970qswczg3asc","op_cert_counter":1}]
     ```
 
+    ## Amounts
+
+    Lovelace amounts and native asset quantities are returned as numbers, also where they are nested in a JSON object (for example the `value` of each output in `/tx_info`). Filters and ordering therefore compare them by size. For example, the two registered pools with the most active stake:<br><br>
+
+    ``` bash
+    curl -s "https://api.koios.rest/api/v1/pool_list?select=ticker,active_stake&pool_status=eq.registered&order=active_stake.desc.nullslast&limit=2"
+
+    # [{"ticker":null,"active_stake":125516829627861},
+    # {"ticker":"TW001","active_stake":111195094399457}]
+    ```
+
+    Some programming languages cannot hold the largest of these numbers exactly. JavaScript, for example, rounds integers above 9007199254740991 (about 9 billion ada), which network totals and asset quantities can exceed. If that affects you, ask for the column as text by adding `::text` to it in the `select` parameter:<br><br>
+
+    ``` bash
+    curl -s "https://api.koios.rest/api/v1/totals?_epoch_no=500&select=epoch_no,supply::text"
+
+    # [{"epoch_no":500,"supply":"37089410845922126"}]
+    ```
+
+    Such a cast works on whole columns, not on a single amount inside a nested object. To read those exactly, use a JSON parser that keeps the digits as they were sent. In recent JavaScript engines, `JSON.parse` gives them to its reviver function:<br><br>
+
+    ``` javascript
+    const data = JSON.parse(body, (key, value, context) =>
+      typeof value === "number" && /^-?\d+$/.test(context.source) && !Number.isSafeInteger(value) ? BigInt(context.source) : value);
+    ```
+
+    The fields of `/genesis` are the exception: they are all text, including `maxlovelacesupply`.
+
     ## Response Formats
 
     You can get the results from the PostgREST endpoints in CSV or JSON formats. The default response format will always be JSON, but if you'd like to switch, you can do so by specifying header `'Accept: text/csv'` or `'Accept: application/json'`.

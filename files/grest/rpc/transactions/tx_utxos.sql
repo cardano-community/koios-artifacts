@@ -44,7 +44,7 @@ BEGIN
           grest.cip5_hex_to_stake_addr(sa.hash_raw) AS stake_addr,
           ENCODE(tx.hash, 'hex')              AS tx_hash,
           tx_out.index                        AS tx_index,
-          tx_out.value::text                  AS value,
+          tx_out.value::numeric                  AS value,
           ( CASE WHEN ma.policy IS NULL THEN NULL
             ELSE
               JSONB_BUILD_OBJECT(
@@ -52,7 +52,7 @@ BEGIN
                 'asset_name', ENCODE(ma.name, 'hex'),
                 'fingerprint', ma.fingerprint,
                 'decimals', aic.decimals,
-                'quantity', mto.quantity::text
+                'quantity', mto.quantity
               )
             END
           )                                   AS asset_list
@@ -74,7 +74,7 @@ BEGIN
           grest.cip5_hex_to_stake_addr(sa.hash_raw) AS stake_addr,
           ENCODE(tx.hash, 'hex')              AS tx_hash,
           tx_out.index                        AS tx_index,
-          tx_out.value::text                  AS value,
+          tx_out.value::numeric                  AS value,
           ( CASE WHEN ma.policy IS NULL THEN NULL
             ELSE
               JSONB_BUILD_OBJECT(
@@ -82,7 +82,7 @@ BEGIN
                 'asset_name', ENCODE(ma.name, 'hex'),
                 'fingerprint', ma.fingerprint,
                 'decimals', aic.decimals,
-                'quantity', mto.quantity::text
+                'quantity', mto.quantity
               )
             END
           )                                   AS asset_list

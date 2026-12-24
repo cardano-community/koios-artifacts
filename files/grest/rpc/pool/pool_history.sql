@@ -1,16 +1,16 @@
 CREATE OR REPLACE FUNCTION grest.pool_history(_pool_bech32 text, _epoch_no word31type DEFAULT null)
 RETURNS TABLE (
   epoch_no bigint,
-  active_stake text,
+  active_stake numeric,
   active_stake_pct numeric,
   saturation_pct numeric,
   block_cnt bigint,
   delegator_cnt bigint,
   margin double precision,
-  fixed_cost text,
-  pool_fees text,
-  deleg_rewards text,
-  member_rewards text,
+  fixed_cost numeric,
+  pool_fees numeric,
+  deleg_rewards numeric,
+  member_rewards numeric,
   epoch_ros numeric
 )
 LANGUAGE plpgsql
@@ -27,16 +27,16 @@ BEGIN
     FROM (
       SELECT
         epoch_no,
-        active_stake::text,
+        active_stake::numeric,
         active_stake_pct,
         saturation_pct,
         block_cnt,
         delegator_cnt,
         pool_fee_variable AS margin,
-        pool_fee_fixed::text AS fixed_cost,
-        pool_fees::text,
-        deleg_rewards::text,
-        member_rewards::text,
+        pool_fee_fixed::numeric AS fixed_cost,
+        pool_fees::numeric,
+        deleg_rewards::numeric,
+        member_rewards::numeric,
         COALESCE(epoch_ros, 0)
       FROM grest.pool_history_cache AS phc
       WHERE phc.pool_id = (SELECT id FROM pool_hash AS ph WHERE ph.hash_raw = cardano.bech32_decode_data(_pool_bech32))
@@ -44,16 +44,16 @@ BEGIN
       UNION 
       SELECT
         epoch_no,
-        active_stake::text,
+        active_stake::numeric,
         active_stake_pct,
         saturation_pct,
         block_cnt,
         delegator_cnt,
         margin,
-        fixed_cost::text,
-        pool_fees::text,
-        deleg_rewards::text,
-        member_rewards::text,
+        fixed_cost::numeric,
+        pool_fees::numeric,
+        deleg_rewards::numeric,
+        member_rewards::numeric,
         epoch_ros 
       FROM grest.get_pool_history_data_bulk(_curr_epoch - 2, ARRAY[_pool_bech32], _curr_epoch - 1) -- do not care about current or future epochs for history endpoint
     ) x 
