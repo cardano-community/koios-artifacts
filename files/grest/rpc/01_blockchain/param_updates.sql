@@ -14,7 +14,7 @@ AS $$
     EXTRACT(EPOCH FROM b.time)::integer AS block_time,
     b.epoch_no,
     JSONB_STRIP_NULLS(
-      -- Dijkstra parameters (db-sync dijkstra-0-0). A NULL means the proposal leaves the parameter as it is.
+      -- Dijkstra parameters (db-sync preview-12). A NULL means the proposal leaves the parameter as it is.
       JSONB_BUILD_OBJECT(
         'max_ref_script_size_per_block', pp.max_ref_script_size_per_block,
         'max_ref_script_size_per_tx', pp.max_ref_script_size_per_tx,
@@ -38,7 +38,7 @@ AS $$
         'peras_target_committee_size', pp.peras_target_committee_size,
         'peras_bootstrap_round', pp.peras_bootstrap_round,
         'peras_quorum_threshold_safety_margin', pp.peras_quorum_threshold_safety_margin,
-        'ref_inputs_cost_per_multi_asset_policy', pp.ref_inputs_cost_per_multi_asset_policy,
+        'ref_inputs_cost_per_multi_asset_byte', pp.ref_inputs_cost_per_multi_asset_byte,
         'ref_inputs_cost_per_datum_byte', pp.ref_inputs_cost_per_datum_byte
       ) || JSONB_BUILD_OBJECT(
         'min_fee_a', pp.min_fee_a,

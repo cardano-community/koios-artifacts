@@ -5266,11 +5266,11 @@ components:
               - type: "null"
             description: Peras: safety margin added to the quorum threshold. Null before Dijkstra
             example: 0.05
-          ref_inputs_cost_per_multi_asset_policy:
+          ref_inputs_cost_per_multi_asset_byte:
             anyOf:
               - type: number
               - type: "null"
-            description: Fee in lovelace per multi-asset policy in reference inputs. Defined in the ledger but not yet charged. Null before Dijkstra
+            description: Fee in lovelace per byte of multi-assets in reference inputs. Defined in the ledger but not yet charged. Null before Dijkstra
             example: 0
           ref_inputs_cost_per_datum_byte:
             anyOf:
