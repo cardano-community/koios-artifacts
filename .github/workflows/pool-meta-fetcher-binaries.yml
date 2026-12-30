@@ -42,22 +42,24 @@ jobs:
       - name: Download modules
         run: go mod download
 
-      - name: Build static binary
+      - name: Build static binary and archive
         env:
           CGO_ENABLED: '0'
           GOOS: linux
           GOARCH: ${{ matrix.goarch }}
         run: |
-          mkdir -p bin
+          mkdir -p dist/bin
           go build -trimpath \
             -ldflags "-s -w -X main.version=${GITHUB_SHA}" \
-            -o "bin/pool-meta-fetcher-linux-${GOARCH}" \
+            -o "dist/bin/pool-meta-fetcher" \
             ./cmd/pool-meta-fetcher
+          tar -czf "dist/pool-meta-fetcher_${GITHUB_SHA}_linux_${GOARCH}.tar.gz" \
+            -C dist/bin pool-meta-fetcher
 
-      - name: Upload binary
+      - name: Upload binary archive
         uses: actions/upload-artifact@v4
         with:
           name: pool-meta-fetcher-linux-${{ matrix.arch }}-${{ github.sha }}
-          path: files/grest/pool-meta-fetcher/bin/pool-meta-fetcher-linux-${{ matrix.goarch }}
+          path: files/grest/pool-meta-fetcher/dist/pool-meta-fetcher_${{ github.sha }}_linux_${{ matrix.goarch }}.tar.gz
           retention-days: 7
           if-no-files-found: error
