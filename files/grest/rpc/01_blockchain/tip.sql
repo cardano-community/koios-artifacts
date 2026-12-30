@@ -22,7 +22,7 @@ AS $$
     EXTRACT(EPOCH FROM b.time)::integer
   FROM public.block AS b
   LEFT JOIN public.epoch_param AS ep ON ep.epoch_no = b.epoch_no
-  LEFT JOIN grest.era_map em ON ep.protocol_major::text = em.protocol_major::text AND ep.protocol_minor::text = em.protocol_minor::text
+  LEFT JOIN grest.era_map em ON ep.protocol_major::text = em.protocol_major::text
   ORDER BY b.id DESC
   LIMIT 1;
 $$;

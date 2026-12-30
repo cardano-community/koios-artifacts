@@ -3,8 +3,8 @@ RETURNS TABLE (
   proposal_id text,
   proposal_tx_hash text,
   proposal_index bigint,
-  quorum_numerator bigint,
-  quorum_denominator bigint,
+  quorum_numerator word64type,
+  quorum_denominator word64type,
   members jsonb
 )
 LANGUAGE plpgsql
@@ -44,8 +44,8 @@ BEGIN
         (SELECT grest.cip129_to_gov_action_id(gap_tx_hash, gap_index)),
         ENCODE(gap_tx_hash, 'hex'),
         gap_index,
-        NULL::bigint,
-        NULL::bigint,
+        NULL::word64type,
+        NULL::word64type,
         NULL::jsonb
     );
   ELSE
@@ -63,8 +63,8 @@ BEGIN
           WHEN gap_id IS NULL THEN NULL
           ELSE gap_index
         END,
-        c.quorum_numerator,
-        c.quorum_denominator,
+        c.quorum_numerator::word64type,
+        c.quorum_denominator::word64type,
         JSONB_AGG(
           JSONB_BUILD_OBJECT(
             'status',

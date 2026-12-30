@@ -5279,7 +5279,7 @@ components:
             description: Fee in lovelace per datum byte in reference inputs. Defined in the ledger but not yet charged. Null before Dijkstra
             example: 0
     epoch_block_protocols:
-      description: Array of distinct block protocol versions counts in epoch
+      description: Array of distinct block protocol versions counts in epoch, one row per major and minor pair; the minor carries the CIP-0203 software tag when the producer sets one
       type: array
       items:
         properties:
@@ -5356,7 +5356,7 @@ components:
             example: 10
           proto_minor:
             type: number
-            description: Protocol minor version in the block header, as advertised by the node that produced the block. It can differ between blocks in the same epoch and is not the network's protocol version, which /epoch_params returns
+            description: Protocol minor version in the block header, as advertised by the node that produced the block. It can differ between blocks in the same epoch and is not the network's protocol version, which /epoch_params returns. CIP-0203 packs a self-reported software tag into it, so the value can identify the producing implementation
             example: 0
           parent_hash:
             type: string
@@ -5606,7 +5606,7 @@ components:
                 value:
                   $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/value"
                 datum_hash:
-                  $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+                  $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
                 inline_datum:
                   $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/inline_datum"
                 reference_script:
@@ -6348,30 +6348,30 @@ components:
                       type: object
                       properties:
                         purpose:
-                          $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/purpose"
+                          $ref: "#/components/schemas/script_redeemers/items/properties/purpose"
                         fee:
-                          $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/fee"
+                          $ref: "#/components/schemas/script_redeemers/items/properties/fee"
                         unit:
                           type: object
                           properties:
                             steps:
-                              $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/unit_steps"
+                              $ref: "#/components/schemas/script_redeemers/items/properties/unit_steps"
                             mem:
-                              $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/unit_mem"
+                              $ref: "#/components/schemas/script_redeemers/items/properties/unit_mem"
                         datum:
                           type: object
                           properties:
                             hash:
-                              $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+                              $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
                             value:
-                              $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_value"
+                              $ref: "#/components/schemas/script_redeemers/items/properties/datum_value"
                     datum:
                       type: object
                       properties:
                         hash:
-                          $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+                          $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
                         value:
-                          $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_value"
+                          $ref: "#/components/schemas/script_redeemers/items/properties/datum_value"
           guards:
             anyOf:
               - type: array
@@ -6629,7 +6629,7 @@ components:
           block_time:
             $ref: "#/components/schemas/blocks/items/properties/block_time"
           datum_hash:
-            $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+            $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
           inline_datum:
             $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/inline_datum"
           reference_script:
@@ -6692,7 +6692,7 @@ components:
           value:
             $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/value"
           datum_hash:
-            $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+            $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
           is_spent:
             type: boolean
             description: True if the UTxO has been spent
@@ -7789,48 +7789,41 @@ components:
       items:
         type: object
         properties:
-          script_hash:
-            $ref: "#/components/schemas/script_info/items/properties/script_hash"
-          redeemers:
-            type: array
-            items:
-              type: object
-              properties:
-                tx_hash:
-                  $ref: "#/components/schemas/utxo_infos/items/properties/tx_hash"
-                tx_index:
-                  $ref: "#/components/schemas/utxo_infos/items/properties/tx_index"
-                unit_mem:
-                  anyOf:
-                    - type: string
-                    - type: number
-                    - type: "null"
-                  description: The budget in Memory to run a script
-                  example: 520448
-                unit_steps:
-                  anyOf:
-                    - type: string
-                    - type: number
-                    - type: "null"
-                  description: The budget in Cpu steps to run a script
-                  example: 211535239
-                fee:
-                  type: number
-                  description: The budget in fees to run a script - the fees depend on the ExUnits and the current prices
-                  example: 45282
-                purpose:
-                  type: string
-                  description: What kind of validation this redeemer is used for
-                  enum: ["spend", "mint", "cert", "reward", "vote", "propose", "guard"]
-                  example: spend
-                datum_hash:
-                  anyOf:
-                    - type: string
-                    - type: "null"
-                  description: The Hash of the Plutus Data
-                  example: 5a595ce795815e81d22a1a522cf3987d546dc5bb016de61b002edd63a5413ec4
-                datum_value:
-                  $ref: "#/components/schemas/script_info/items/properties/value"
+          tx_hash:
+            $ref: "#/components/schemas/utxo_infos/items/properties/tx_hash"
+          tx_index:
+            $ref: "#/components/schemas/utxo_infos/items/properties/tx_index"
+          unit_mem:
+            anyOf:
+              - type: string
+              - type: number
+              - type: "null"
+            description: The budget in Memory to run a script
+            example: 520448
+          unit_steps:
+            anyOf:
+              - type: string
+              - type: number
+              - type: "null"
+            description: The budget in Cpu steps to run a script
+            example: 211535239
+          fee:
+            type: number
+            description: The budget in fees to run a script - the fees depend on the ExUnits and the current prices
+            example: 45282
+          purpose:
+            type: string
+            description: What kind of validation this redeemer is used for
+            enum: ["spend", "mint", "cert", "reward", "vote", "propose", "guard"]
+            example: spend
+          datum_hash:
+            anyOf:
+              - type: string
+              - type: "null"
+            description: The Hash of the Plutus Data
+            example: 5a595ce795815e81d22a1a522cf3987d546dc5bb016de61b002edd63a5413ec4
+          datum_value:
+            $ref: "#/components/schemas/script_info/items/properties/value"
     script_utxos:
       description: List of all unspent utxos with a reference script matching given script hashes
       type: array
@@ -7849,7 +7842,7 @@ components:
         type: object
         properties:
           datum_hash:
-            $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+            $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
           creation_tx_hash:
             $ref: "#/components/schemas/script_info/items/properties/creation_tx_hash"
           value:

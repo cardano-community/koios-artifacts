@@ -58,7 +58,7 @@
               value:
                 $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/value"
               datum_hash:
-                $ref: "#/components/schemas/script_redeemers/items/properties/redeemers/items/properties/datum_hash"
+                $ref: "#/components/schemas/script_redeemers/items/properties/datum_hash"
               inline_datum:
                 $ref: "#/components/schemas/tx_info/items/properties/outputs/items/properties/inline_datum"
               reference_script:
