@@ -507,6 +507,15 @@ func Test404PersistsAsFetchError(t *testing.T) {
 	if n < 1 {
 		t.Errorf("expected >=1 fetch_error rows with status 404, got %d", n)
 	}
+	var gotPMRID int64
+	if err := pool.QueryRow(queryCtx,
+		fmt.Sprintf("SELECT pmr_id FROM %s.pool_offchain_fetch_error WHERE http_status_code = 404 ORDER BY id LIMIT 1", f.schema)).
+		Scan(&gotPMRID); err != nil {
+		t.Fatalf("read fetch_error pmr_id: %v", err)
+	}
+	if gotPMRID != pmrID {
+		t.Errorf("fetch_error pmr_id = %d, want pool_metadata_ref.id %d", gotPMRID, pmrID)
+	}
 }
 
 // helpers ---

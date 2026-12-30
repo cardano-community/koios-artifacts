@@ -14,7 +14,7 @@ SMASH policy baggage, no per-pool tuning).
 ### Requirement: process-lifecycle
 
 The daemon SHALL:
-- read its config from `--config PATH` (default `/etc/koios/pool-meta-fetcher.yaml`),
+- read its config from `--config PATH` (default `$CNODE_HOME/priv/pool-meta-fetcher.yaml`),
 - open a database connection pool on startup,
 - validate the config (see `pool-meta-fetcher-config` capability),
 - start the health HTTP server,
@@ -35,7 +35,7 @@ The daemon SHALL:
 
 ### Requirement: poll-cycle
 
-The daemon SHALL loop on a fixed cadence (`fetch.poll_interval_seconds`, default 300). On
+The daemon SHALL loop on a fixed cadence (`fetch.poll_interval_seconds`, default 432000), draining all eligible work in paged batches per cycle. On
 each tick it SHALL:
 1. Run the work-queue query (see Requirement: pool-discovery) to enumerate pools needing
    work, applying the per-pool `min_poll_interval_seconds` floor.
@@ -285,9 +285,9 @@ successful fetch fills the payload and flips `is_valid` to TRUE via
 `UpsertBatch`. See `pool-offchain-metadata-cache` §schema for the full
 placeholder-row contract.
 
-`fetch.retry.max_attempts` (default 10) is an in-memory cap: once
-`consecutive_failures >= max_attempts` the pool is skipped at the start of each
-cycle and not retried until the next successful fetch (or daemon restart).
+`fetch.retry.max_attempts` (default 10) caps the backoff exponent
+(`LEAST(consecutive_failures, max_attempts)`). Pools keep retrying at the capped
+interval rather than being permanently skipped.
 
 #### Scenario: pool fails 3 times then succeeds
 - **WHEN** pool X fails 3 consecutive fetches then succeeds on the 4th, with

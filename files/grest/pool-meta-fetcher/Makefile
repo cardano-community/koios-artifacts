@@ -5,9 +5,10 @@ BINARY := pool-meta-fetcher
 PKG    := github.com/cardano-community/koios-artifacts/pool-meta-fetcher
 GO     ?= go
 TAG    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+CONF   ?= ./pool-meta-fetcher.yaml
 LDFLAGS := -s -w -X main.version=$(TAG)
 
-.PHONY: all build install uninstall test test-race lint fmt vet clean docker run help
+.PHONY: all build install uninstall test test-race lint fmt vet clean docker run migrate help
 
 all: build
 
@@ -43,8 +44,10 @@ docker: ## Build the distroless image
 	docker build --build-arg VERSION=$(TAG) -t koios-pool-meta-fetcher:$(TAG) -t koios-pool-meta-fetcher:latest .
 
 run: build ## Run the daemon using ./pool-meta-fetcher.yaml (set CONF=path to override)
-	CONF?=./pool-meta-fetcher.yaml
 	./$(BINARY) --config $(CONF)
+
+migrate: build ## Apply migrations and exit (set CONF=path to override)
+	./$(BINARY) --config $(CONF) --migrate-only
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "Targets:\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  %-15s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)

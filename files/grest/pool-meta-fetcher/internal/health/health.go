@@ -37,7 +37,7 @@ type Config struct {
 // Server is the health HTTP server.
 type Server struct {
 	cfg          Config
-	logger       *slog.Logger
+	logger       atomic.Pointer[slog.Logger]
 	srv          *http.Server
 	addr         string
 	lastDB       atomic.Int64 // unix nano of last successful DB ping
@@ -48,10 +48,8 @@ type Server struct {
 
 // NewServer constructs a Server but does not start it. Call Start to bind.
 func NewServer(cfg Config) *Server {
-	s := &Server{
-		cfg:    cfg,
-		logger: slog.Default().With(slog.String("subsystem", "health")),
-	}
+	s := &Server{cfg: cfg}
+	s.SetLogger(slog.Default())
 	s.debugExposed.Store(cfg.ExposeDebugPools)
 	if cfg.PingFn != nil {
 		s.SetPingFn(cfg.PingFn)
@@ -59,8 +57,13 @@ func NewServer(cfg Config) *Server {
 	return s
 }
 
-// SetLogger overrides the logger (useful during early init before slog default).
-func (s *Server) SetLogger(l *slog.Logger) { s.logger = l }
+// SetLogger overrides the logger safely during runtime reloads.
+func (s *Server) SetLogger(l *slog.Logger) {
+	if l == nil {
+		l = slog.Default()
+	}
+	s.logger.Store(l.With(slog.String("subsystem", "health")))
+}
 
 // SetPingFn installs the DB ping function. Safe to call before or after Start.
 func (s *Server) SetPingFn(fn PingFunc) {
@@ -124,7 +127,9 @@ func (s *Server) Start() error {
 	}
 	go func() {
 		if err := s.srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			s.logger.Error("health server crashed", slog.String("err", err.Error()))
+			if l := s.logger.Load(); l != nil {
+				l.Error("health server crashed", slog.String("err", err.Error()))
+			}
 		}
 	}()
 	return nil

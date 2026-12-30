@@ -22,7 +22,7 @@ We want to:
 
 | Capability | Δ | Summary |
 |---|---|---|
-| `pool-offchain-metadata-cache` | **ADDED** | New `grest.pool_offchain_metadata` table (id, pool_id, meta_url, meta_hash, meta_json, meta_bytes, last_polled, last_pool_update_id, is_valid). |
+| `pool-offchain-metadata-cache` | **ADDED** | New `grest.pool_offchain_metadata` table (id, pool_id, meta_url, meta_hash, meta_json, last_polled, last_pool_update_id, is_valid, retry/outcome columns) plus `grest.pool_offchain_fetch_error` audit log. |
 | `pool-offchain-fetcher` | **ADDED** | Go daemon `koios-pool-meta-fetcher`: poll loop, worker pool, Blake2b-256 hashing, private-IP blocking, health endpoints. |
 | `pool-meta-fetcher-config` | **ADDED** | YAML configuration schema — addresses the dbsync/SMASH painpoints with tunable knobs. |
 | `pool-rpc-repointing` | **MODIFIED** | `pool_info`/`pool_list`/`pool_metadata` JOINs the new table; no API shape change. |
@@ -34,12 +34,12 @@ We want to:
 - **Ops**: operators disable db-sync's own pool fetcher
   (`insert_options.offchain_pool_data: disable`) and run the new daemon under systemd
   (or in Docker).
-- **DB**: adds one table (~3000 rows on mainnet, ~24 MiB at 8 KiB avg payload).
+- **DB**: adds the metadata cache table (~3000 rows on mainnet, ~24 MiB at 8 KiB avg payload) and a failure audit table.
 - **Out of scope**:
   - SMASH's policy endpoints (`/delist`, `/tickers`, `/policies`, `/errors`, BasicAuth
     admin surface) — grest layer never exposed these; we do not add them.
-  - Historical fetches (only current; overwrites in place). `grest.pool_updates` is
-    therefore NOT repointed — it continues to read `public.off_chain_pool_data` for
-    historical `meta_json` lookups.
+  - Historical fetches (only current; overwrites in place). `grest.pool_updates` uses
+    the current cached payload only for the pool's latest registration; older
+    historical registrations do not have stored metadata.
   - On-chain pool update tracker (still owned by db-sync → `pool_info_cache`).
   - Cardano ledger / consensus logic — pure URL fetcher.

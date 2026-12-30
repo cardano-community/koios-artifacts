@@ -207,7 +207,7 @@ func TestMarkFailedOnBrandNewPool(t *testing.T) {
 
 	// First-failure path: no prior row exists.
 	if err := pool.MarkPoolAttempted(ctx, poolID, puID,
-		"https://example.com/p7.json", false, 60); err != nil {
+		"https://example.com/p7.json", false, 60, 10); err != nil {
 		t.Fatalf("mark failed (no prior row): %v", err)
 	}
 
@@ -254,7 +254,7 @@ func TestMarkFailedOnBrandNewPool(t *testing.T) {
 
 	// Subsequent failure on the same pool must update (not insert).
 	if err := pool.MarkPoolAttempted(ctx, poolID, puID,
-		"https://example.com/p7.json", false, 60); err != nil {
+		"https://example.com/p7.json", false, 60, 10); err != nil {
 		t.Fatalf("mark failed (existing row): %v", err)
 	}
 	if gotCount != 1 {
@@ -350,7 +350,7 @@ func TestUpsertAndMarkFailedRoundTrip(t *testing.T) {
 	}
 
 	// Failure #1: 1x base.
-	if err := pool.MarkPoolAttempted(ctx, poolID, puID, "https://example.com/p42.json", false, 30); err != nil {
+	if err := pool.MarkPoolAttempted(ctx, poolID, puID, "https://example.com/p42.json", false, 30, 10); err != nil {
 		t.Fatalf("mark 1: %v", err)
 	}
 	gotCount, gotNextAt := mustReadRetry(t, ctx, schema, pool, poolID)
@@ -362,7 +362,7 @@ func TestUpsertAndMarkFailedRoundTrip(t *testing.T) {
 	}
 
 	// Failure #2: 2x base.
-	if err := pool.MarkPoolAttempted(ctx, poolID, puID, "https://example.com/p42.json", false, 30); err != nil {
+	if err := pool.MarkPoolAttempted(ctx, poolID, puID, "https://example.com/p42.json", false, 30, 10); err != nil {
 		t.Fatalf("mark 2: %v", err)
 	}
 	gotCount, gotNextAt = mustReadRetry(t, ctx, schema, pool, poolID)
@@ -375,7 +375,7 @@ func TestUpsertAndMarkFailedRoundTrip(t *testing.T) {
 
 	// Failure #4 should be 8x base.
 	for i := 0; i < 2; i++ {
-		if err := pool.MarkPoolAttempted(ctx, poolID, puID, "https://example.com/p42.json", false, 30); err != nil {
+		if err := pool.MarkPoolAttempted(ctx, poolID, puID, "https://example.com/p42.json", false, 30, 10); err != nil {
 			t.Fatalf("mark %d: %v", 3+i, err)
 		}
 	}

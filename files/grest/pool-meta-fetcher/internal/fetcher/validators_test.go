@@ -17,11 +17,12 @@ func TestValidateSuccess(t *testing.T) {
 		AllowedContentTypes:    []string{"application/json"},
 		AllowTextHTMLWithBrace: true,
 		JSON: JSONValidationConfig{
-			RequiredFields:   []string{"name", "ticker"},
-			MaxDepth:         4,
-			MaxStringLength:  1024,
-			MaxKeysPerObject: 32,
-			MaxArrayLength:   32,
+			RequiredFields:        []string{"name", "ticker"},
+			AllowAdditionalFields: true,
+			MaxDepth:              4,
+			MaxStringLength:       1024,
+			MaxKeysPerObject:      32,
+			MaxArrayLength:        32,
 		},
 		Hash: HashValidationConfig{Algorithm: "blake2b-256"},
 	}
@@ -166,7 +167,7 @@ func TestHashCorrect(t *testing.T) {
 	cfg := ValidationConfig{
 		MinBodyBytes: 1, MaxBodyBytes: 4096,
 		AllowedContentTypes: []string{"application/json"},
-		JSON:                JSONValidationConfig{MaxDepth: 4, MaxStringLength: 1024, MaxKeysPerObject: 32, MaxArrayLength: 32},
+		JSON:                JSONValidationConfig{MaxDepth: 4, MaxStringLength: 1024, MaxKeysPerObject: 32, MaxArrayLength: 32, AllowAdditionalFields: true},
 		Hash:                HashValidationConfig{Algorithm: "blake2b-256"},
 	}
 	res, err := Validate(body, "application/json", want, cfg)
@@ -208,8 +209,8 @@ func TestHashMismatchInformational(t *testing.T) {
 	}
 }
 
-// TestHashNoneReturnsZeros covers the "none" algorithm opt-out.
-func TestHashNoneReturnsZeros(t *testing.T) {
+// TestHashNoneReturnsNil covers the "none" algorithm opt-out.
+func TestHashNoneReturnsNil(t *testing.T) {
 	cfg := ValidationConfig{
 		MinBodyBytes: 1, MaxBodyBytes: 4096,
 		AllowedContentTypes: []string{"application/json"},
@@ -220,10 +221,11 @@ func TestHashNoneReturnsZeros(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	for _, b := range res.MetaHash {
-		if b != 0 {
-			t.Error("expected 32 zero bytes for hash=none, got nonzero")
-		}
+	if res.MetaHash != nil {
+		t.Errorf("expected nil MetaHash for hash=none, got %x", res.MetaHash)
+	}
+	if res.HashMatched {
+		t.Error("expected HashMatched=false for hash=none")
 	}
 }
 
@@ -237,5 +239,27 @@ func noLimitJSONConfig() JSONValidationConfig {
 		MaxArrayLength:        1024,
 		RequiredFields:        []string{},
 		AllowAdditionalFields: true,
+	}
+}
+
+func TestAdditionalFieldsRejected(t *testing.T) {
+	cfg := ValidationConfig{
+		MinBodyBytes: 1, MaxBodyBytes: 1024,
+		AllowedContentTypes: []string{"application/json"},
+		JSON: JSONValidationConfig{
+			RequiredFields:        []string{"name"},
+			MaxDepth:              4,
+			MaxStringLength:       100,
+			MaxKeysPerObject:      32,
+			MaxArrayLength:        32,
+			AllowAdditionalFields: false,
+		},
+		Hash: HashValidationConfig{Algorithm: "none"},
+	}
+	if _, err := Validate([]byte(`{"name":"ok"}`), "application/json", nil, cfg); err != nil {
+		t.Fatalf("expected exact fields to pass: %v", err)
+	}
+	if _, err := Validate([]byte(`{"name":"ok","extra":1}`), "application/json", nil, cfg); err == nil {
+		t.Fatal("expected additional field rejection")
 	}
 }

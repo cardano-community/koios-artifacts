@@ -16,8 +16,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"reflect"
 	"sync"
 	"syscall"
 	"time"
@@ -30,14 +33,21 @@ import (
 )
 
 const (
-	defaultConfigPath = "$CNODE_HOME/priv/pool-meta-fetcher.yaml"
-	exitCodeConfig    = 2
-	exitCodeDB        = 3
-	exitCodeRuntime   = 1
+	exitCodeConfig  = 2
+	exitCodeDB      = 3
+	exitCodeRuntime = 1
 )
 
+func defaultConfigPath() string {
+	if home := os.Getenv("CNODE_HOME"); home != "" {
+		return filepath.Join(home, "priv", "pool-meta-fetcher.yaml")
+	}
+	return "/etc/koios/pool-meta-fetcher.yaml"
+}
+
 func main() {
-	cfgPath := flag.String("config", defaultConfigPath, "Path to YAML config file")
+	cfgPath := flag.String("config", defaultConfigPath(), "Path to YAML config file")
+	migrateOnly := flag.Bool("migrate-only", false, "Apply schema migrations and exit")
 	flag.Parse()
 
 	logger := newLoggerAt(slog.LevelInfo, config.FormatJSON, false)
@@ -61,6 +71,18 @@ func main() {
 
 	logger = newLoggerAt(cfg.Logging.Level.ToSlog(), cfg.Logging.Format, cfg.Logging.AddSource)
 	slog.SetDefault(logger)
+
+	if *migrateOnly {
+		migCtx, migCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		err := storage.RunMigrations(migCtx, cfg.DatabaseURL, cfg.SchemaName)
+		migCancel()
+		if err != nil {
+			logger.Error("migrations_failed", slog.String("schema", cfg.SchemaName), slog.String("err", err.Error()))
+			os.Exit(exitCodeDB)
+		}
+		logger.Info("migrations_applied", slog.String("schema", cfg.SchemaName))
+		return
+	}
 
 	// Health server (always up).
 	hs := health.NewServer(health.Config{
@@ -126,24 +148,125 @@ func main() {
 	migCancel()
 	logger.Info("migrations_applied", slog.String("schema", cfg.SchemaName))
 
-	// IP filter (always instantiated — needs policy=allow_all to be a no-op).
-	policy, err := ipfilter.PolicyFromString(string(cfg.Fetch.PrivateIPPolicy))
+	// Runtime HTTP client + IP filter + pool fetcher.
+	rt, err := buildRuntime(cfg, pg, logger)
 	if err != nil {
-		logger.Error("ipfilter_init_failed", slog.String("err", err.Error()))
+		logger.Error("runtime_init_failed", slog.String("err", err.Error()))
 		os.Exit(exitCodeConfig)
 	}
-	filter := ipfilter.New(policy, cfg.Fetch.PrivateIPAllowList, logger)
+	if cfg.Fetch.HTTP.SkipTLSVerify {
+		logger.Warn("tls_verify_disabled")
+	}
 
-	// HTTP client with IP filter + per-request timeouts.
+	// Cycle driver.
+	f := fetcher.New(cfg, pg, rt.pf, logger)
+	if cfg.Fetch.WorkQueue.ExposeDebugEndpoint {
+		hs.SetSnapshotDebugPools(func() any { return f.Snapshot() })
+	}
+
+	// Daemon root context.
+	ctx, cancel := signal.NotifyContext(context.Background(),
+		syscall.SIGINT, syscall.SIGTERM,
+	)
+	defer cancel()
+
+	logger.Info("entering_fetch_loop",
+		slog.Int("concurrency", cfg.Fetch.WorkQueue.Concurrency),
+		slog.Int("batch_size", cfg.Fetch.WorkQueue.BatchSize),
+	)
+
+	// SIGHUP handler for live-reload. Applies only the knobs the fetcher
+	// can pick up without a restart (concurrency, log level, poll interval).
+	// Database URL / listen addr / port / schema name need a full restart;
+	// they're reported in the reload report for the operator's awareness.
+	reloadCh := make(chan os.Signal, 1)
+	signal.Notify(reloadCh, syscall.SIGHUP)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for range reloadCh {
+			logger.Info("sighup_received")
+			newCfg, err := config.Load(*cfgPath, logger)
+			if err != nil {
+				logger.Warn("reload_failed", slog.String("err", err.Error()))
+				continue
+			}
+			report := applyReload(cfg, newCfg, hs)
+			if needsRuntimeRebuild(cfg, newCfg) {
+				newRT, err := buildRuntime(newCfg, pg, slog.Default())
+				if err != nil {
+					slog.Default().Error("runtime_reload_failed", slog.String("err", err.Error()))
+					continue
+				}
+				oldRT := rt
+				rt = newRT
+				f.SetPoolFetcher(newRT.pf)
+				oldRT.client.CloseIdleConnections()
+			} else {
+				rt.pf.SetLogger(slog.Default())
+			}
+			f.SetLogger(slog.Default())
+			hs.SetLogger(slog.Default())
+			// Hand the new config to the fetcher; the loop tick picks it up.
+			f.ReloadConfig(newCfg)
+			cfg = newCfg
+			for _, skipped := range report.Skipped {
+				slog.Default().Warn("config_reload_skipped",
+					slog.String("reason", "non_reloadable_field"),
+					slog.String("field", skipped),
+				)
+			}
+			slog.Default().Info("config_reloaded", slog.Any("changed", report.Changed), slog.Any("skipped", report.Skipped))
+		}
+	}()
+
+	err = f.Run(ctx)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		logger.Error("fetch_loop_exited_error", slog.String("err", err.Error()))
+		os.Exit(exitCodeRuntime)
+	}
+
+	signal.Stop(reloadCh)
+	close(reloadCh)
+	wg.Wait()
+	logger.Info("shutdown_complete")
+}
+
+// -----------------------------------------------------------------------------
+// Runtime construction / reload
+// -----------------------------------------------------------------------------
+
+type runtimeComponents struct {
+	client *http.Client
+	pf     *fetcher.PoolFetcher
+}
+
+func buildRuntime(cfg *config.Config, errors fetcher.ErrorSink, logger *slog.Logger) (*runtimeComponents, error) {
+	policy, err := ipfilter.PolicyFromString(string(cfg.Fetch.PrivateIPPolicy))
+	if err != nil {
+		return nil, fmt.Errorf("private_ip_policy: %w", err)
+	}
+	filter := ipfilter.NewWithConnectTimeout(policy, cfg.Fetch.PrivateIPAllowList, cfg.ConnectTimeout(), logger)
+
+	transport := &http.Transport{
+		TLSClientConfig:   buildTLSConfig(cfg),
+		ForceAttemptHTTP2: cfg.Fetch.HTTP.HTTP2,
+	}
+	if cfg.Fetch.HTTP.ProxyURL != "" {
+		proxyURL, err := url.Parse(cfg.Fetch.HTTP.ProxyURL)
+		if err != nil {
+			return nil, fmt.Errorf("proxy_url: %w", err)
+		}
+		transport.Proxy = http.ProxyURL(proxyURL)
+	}
+
 	httpClient := &http.Client{
-		Timeout: cfg.HTTPTimeout(),
-		Transport: filter.WrapTransport(&http.Transport{
-			TLSClientConfig: buildTLSConfig(cfg),
-		}),
+		Timeout:       0, // per-request timeout is applied by PoolFetcher
+		Transport:     filter.WrapTransport(transport),
 		CheckRedirect: buildRedirectPolicy(cfg),
 	}
 
-	// Pool fetcher.
 	pf := fetcher.NewPoolFetcher(httpClient, fetcher.ValidationConfig{
 		MinBodyBytes:           cfg.Fetch.Validation.MinBodyBytes,
 		MaxBodyBytes:           cfg.Fetch.Validation.MaxBodyBytes,
@@ -163,58 +286,18 @@ func main() {
 		},
 	}, cfg.Fetch.Retry.MaxAttempts, logger)
 	pf.SetUserAgent(cfg.Fetch.HTTP.UserAgent)
-	pf.Errors = pg // persist failed fetches to grest.pool_offchain_fetch_error
+	pf.SetTimeout(cfg.HTTPTimeout())
+	pf.SetExtraHeaders(cfg.Fetch.HTTP.ExtraHeaders)
+	pf.Errors = errors
+	return &runtimeComponents{client: httpClient, pf: pf}, nil
+}
 
-	// Cycle driver.
-	f := fetcher.New(cfg, pg, pf, logger)
-	if cfg.Fetch.WorkQueue.ExposeDebugEndpoint {
-		hs.SetSnapshotDebugPools(func() any { return f.Snapshot() })
-	}
-
-	// Daemon root context.
-	ctx, cancel := signal.NotifyContext(context.Background(),
-		syscall.SIGINT, syscall.SIGTERM,
-	)
-	defer cancel()
-
-	// SIGHUP handler for live-reload. Applies only the knobs the fetcher
-	// can pick up without a restart (concurrency, log level, poll interval).
-	// Database URL / listen addr / port / schema name need a full restart;
-	// they're reported in the reload report for the operator's awareness.
-	reloadCh := make(chan os.Signal, 1)
-	signal.Notify(reloadCh, syscall.SIGHUP)
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for range reloadCh {
-			logger.Info("sighup_received")
-			newCfg, err := config.Load(*cfgPath, logger)
-			if err != nil {
-				logger.Warn("reload_failed", slog.String("err", err.Error()))
-				continue
-			}
-			applyReload(cfg, newCfg, hs)
-			// Hand the new config to the fetcher; the loop tick picks it up.
-			f.ReloadConfig(newCfg)
-			logger.Info("config_reloaded")
-		}
-	}()
-
-	logger.Info("entering_fetch_loop",
-		slog.Int("concurrency", cfg.Fetch.WorkQueue.Concurrency),
-		slog.Int("batch_size", cfg.Fetch.WorkQueue.BatchSize),
-	)
-
-	err = f.Run(ctx)
-	if err != nil && !errors.Is(err, context.Canceled) {
-		logger.Error("fetch_loop_exited_error", slog.String("err", err.Error()))
-		os.Exit(exitCodeRuntime)
-	}
-
-	close(reloadCh)
-	wg.Wait()
-	logger.Info("shutdown_complete")
+func needsRuntimeRebuild(old, newCfg *config.Config) bool {
+	return !reflect.DeepEqual(old.Fetch.HTTP, newCfg.Fetch.HTTP) ||
+		!reflect.DeepEqual(old.Fetch.Validation, newCfg.Fetch.Validation) ||
+		old.Fetch.PrivateIPPolicy != newCfg.Fetch.PrivateIPPolicy ||
+		!reflect.DeepEqual(old.Fetch.PrivateIPAllowList, newCfg.Fetch.PrivateIPAllowList) ||
+		old.Fetch.Retry.MaxAttempts != newCfg.Fetch.Retry.MaxAttempts
 }
 
 // -----------------------------------------------------------------------------
@@ -240,7 +323,7 @@ func buildRedirectPolicy(cfg *config.Config) func(*http.Request, []*http.Request
 	max := cfg.Fetch.HTTP.MaxRedirects
 	followCrossHost := cfg.Fetch.Validation.FollowCrossHostRedirects
 	return func(req *http.Request, via []*http.Request) error {
-		if len(via) >= max {
+		if len(via) > max {
 			return fmt.Errorf("stopped after %d redirects", max)
 		}
 		if !followCrossHost && len(via) > 0 {
@@ -265,56 +348,53 @@ type reloadReport struct {
 
 func applyReload(old, newCfg *config.Config, hs *health.Server) reloadReport {
 	r := reloadReport{}
-	if old.Fetch.Poll.PollIntervalSeconds != newCfg.Fetch.Poll.PollIntervalSeconds {
-		r.Changed = append(r.Changed, fmt.Sprintf("fetch.poll.poll_interval_seconds: %d → %d",
-			old.Fetch.Poll.PollIntervalSeconds, newCfg.Fetch.Poll.PollIntervalSeconds))
-	}
-	if old.Fetch.WorkQueue.Concurrency != newCfg.Fetch.WorkQueue.Concurrency {
-		r.Changed = append(r.Changed, fmt.Sprintf("fetch.work_queue.concurrency: %d → %d",
-			old.Fetch.WorkQueue.Concurrency, newCfg.Fetch.WorkQueue.Concurrency))
-	}
-	if old.Logging.Level != newCfg.Logging.Level {
-		r.Changed = append(r.Changed, fmt.Sprintf("logging.level: %s → %s",
-			old.Logging.Level, newCfg.Logging.Level))
-		slog.SetDefault(newLoggerAt(newCfg.Logging.Level.ToSlog(), newCfg.Logging.Format, newCfg.Logging.AddSource))
-	}
-	if old.Logging.Format != newCfg.Logging.Format {
-		r.Changed = append(r.Changed, fmt.Sprintf("logging.format: %s → %s",
-			old.Logging.Format, newCfg.Logging.Format))
-		slog.SetDefault(newLoggerAt(newCfg.Logging.Level.ToSlog(), newCfg.Logging.Format, newCfg.Logging.AddSource))
-	}
-	if old.Logging.AddSource != newCfg.Logging.AddSource {
-		r.Changed = append(r.Changed, fmt.Sprintf("logging.add_source: %v → %v",
-			old.Logging.AddSource, newCfg.Logging.AddSource))
-		slog.SetDefault(newLoggerAt(newCfg.Logging.Level.ToSlog(), newCfg.Logging.Format, newCfg.Logging.AddSource))
-	}
-	if old.Fetch.WorkQueue.ExposeDebugEndpoint != newCfg.Fetch.WorkQueue.ExposeDebugEndpoint {
-		r.Changed = append(r.Changed, fmt.Sprintf("fetch.work_queue.expose_debug_endpoint: %v → %v",
-			old.Fetch.WorkQueue.ExposeDebugEndpoint, newCfg.Fetch.WorkQueue.ExposeDebugEndpoint))
-		if hs != nil {
-			hs.SetExposeDebugPools(newCfg.Fetch.WorkQueue.ExposeDebugEndpoint)
+	changed := func(field string, oldV, newV any) {
+		if !reflect.DeepEqual(oldV, newV) {
+			r.Changed = append(r.Changed, fmt.Sprintf("%s: %v → %v", field, oldV, newV))
 		}
 	}
-	if !slicesEqual(old.Fetch.WorkQueue.PoolIDAllowList, newCfg.Fetch.WorkQueue.PoolIDAllowList) {
-		r.Changed = append(r.Changed, fmt.Sprintf("fetch.work_queue.pool_id_allow_list: %v → %v",
-			old.Fetch.WorkQueue.PoolIDAllowList, newCfg.Fetch.WorkQueue.PoolIDAllowList))
+	changed("fetch.poll.poll_interval_seconds", old.Fetch.Poll.PollIntervalSeconds, newCfg.Fetch.Poll.PollIntervalSeconds)
+	changed("fetch.poll.min_poll_interval_seconds", old.Fetch.Poll.MinPollIntervalSecs, newCfg.Fetch.Poll.MinPollIntervalSecs)
+	changed("fetch.poll.failed_pool_retry_seconds", old.Fetch.Poll.FailedPoolRetrySeconds, newCfg.Fetch.Poll.FailedPoolRetrySeconds)
+	changed("fetch.work_queue.concurrency", old.Fetch.WorkQueue.Concurrency, newCfg.Fetch.WorkQueue.Concurrency)
+	changed("fetch.work_queue.batch_size", old.Fetch.WorkQueue.BatchSize, newCfg.Fetch.WorkQueue.BatchSize)
+	changed("fetch.work_queue.max_inflight", old.Fetch.WorkQueue.MaxInflight, newCfg.Fetch.WorkQueue.MaxInflight)
+	changed("fetch.work_queue.write_batch_size", old.Fetch.WorkQueue.WriteBatchSize, newCfg.Fetch.WorkQueue.WriteBatchSize)
+	changed("fetch.work_queue.pool_id_allow_list", old.Fetch.WorkQueue.PoolIDAllowList, newCfg.Fetch.WorkQueue.PoolIDAllowList)
+	changed("fetch.work_queue.pool_id_deny_list", old.Fetch.WorkQueue.PoolIDDenyList, newCfg.Fetch.WorkQueue.PoolIDDenyList)
+	changed("fetch.work_queue.expose_debug_endpoint", old.Fetch.WorkQueue.ExposeDebugEndpoint, newCfg.Fetch.WorkQueue.ExposeDebugEndpoint)
+	changed("fetch.http", old.Fetch.HTTP, newCfg.Fetch.HTTP)
+	changed("fetch.validation", old.Fetch.Validation, newCfg.Fetch.Validation)
+	changed("fetch.private_ip_policy", old.Fetch.PrivateIPPolicy, newCfg.Fetch.PrivateIPPolicy)
+	changed("fetch.private_ip_allow_list", old.Fetch.PrivateIPAllowList, newCfg.Fetch.PrivateIPAllowList)
+	changed("fetch.retry.max_attempts", old.Fetch.Retry.MaxAttempts, newCfg.Fetch.Retry.MaxAttempts)
+	changed("fetch.retry.persist_state", old.Fetch.Retry.PersistState, newCfg.Fetch.Retry.PersistState)
+	changed("fetch.pools_overrides", old.Fetch.PoolsOverrides, newCfg.Fetch.PoolsOverrides)
+	changed("fetch.pools_overrides_match_style", old.Fetch.PoolsOverridesMatch, newCfg.Fetch.PoolsOverridesMatch)
+	changed("logging", old.Logging, newCfg.Logging)
+
+	if old.Fetch.WorkQueue.ExposeDebugEndpoint != newCfg.Fetch.WorkQueue.ExposeDebugEndpoint && hs != nil {
+		hs.SetExposeDebugPools(newCfg.Fetch.WorkQueue.ExposeDebugEndpoint)
+	}
+	if !slicesEqual(old.Fetch.WorkQueue.PoolIDAllowList, newCfg.Fetch.WorkQueue.PoolIDAllowList) ||
+		!slicesEqual(old.Fetch.WorkQueue.PoolIDDenyList, newCfg.Fetch.WorkQueue.PoolIDDenyList) {
 		fetcher.LogFilterConfig(slog.Default(), newCfg.Fetch.WorkQueue.PoolIDAllowList, newCfg.Fetch.WorkQueue.PoolIDDenyList)
 	}
-	if !slicesEqual(old.Fetch.WorkQueue.PoolIDDenyList, newCfg.Fetch.WorkQueue.PoolIDDenyList) {
-		r.Changed = append(r.Changed, fmt.Sprintf("fetch.work_queue.pool_id_deny_list: %v → %v",
-			old.Fetch.WorkQueue.PoolIDDenyList, newCfg.Fetch.WorkQueue.PoolIDDenyList))
-		fetcher.LogFilterConfig(slog.Default(), newCfg.Fetch.WorkQueue.PoolIDAllowList, newCfg.Fetch.WorkQueue.PoolIDDenyList)
+	if old.Logging != newCfg.Logging {
+		slog.SetDefault(newLoggerAt(newCfg.Logging.Level.ToSlog(), newCfg.Logging.Format, newCfg.Logging.AddSource))
 	}
-	if old.DatabaseURL != newCfg.DatabaseURL {
-		r.Skipped = append(r.Skipped, "database_url (restart required)")
+
+	skip := func(field string, oldV, newV any) {
+		if !reflect.DeepEqual(oldV, newV) {
+			r.Skipped = append(r.Skipped, field)
+		}
 	}
-	if old.Health.ListenAddr != newCfg.Health.ListenAddr ||
-		old.Health.ListenPort != newCfg.Health.ListenPort {
-		r.Skipped = append(r.Skipped, "health.listen_addr / health.listen_port (restart required)")
-	}
-	if old.NetworkName != newCfg.NetworkName {
-		r.Skipped = append(r.Skipped, "network_name (restart required)")
-	}
+	skip("database_url", old.DatabaseURL, newCfg.DatabaseURL)
+	skip("database", old.Database, newCfg.Database)
+	skip("health", old.Health, newCfg.Health)
+	skip("network_name", old.NetworkName, newCfg.NetworkName)
+	skip("schema_name", old.SchemaName, newCfg.SchemaName)
+	skip("fetch.enabled", old.Fetch.Enabled, newCfg.Fetch.Enabled)
 	return r
 }
 

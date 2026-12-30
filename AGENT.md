@@ -128,6 +128,7 @@ Performance-critical cached tables that store pre-computed data for fast queries
 | `grest.epoch_info_cache` | Epoch statistics (fees, rewards, tx count) |
 | `grest.pool_history_cache` | Historical pool performance data |
 | `grest.pool_info_cache` | Current pool parameters and status |
+| `grest.pool_offchain_metadata` | Current off-chain pool metadata and retry state |
 | `grest.stake_distribution_cache` | Account stake distribution |
 ```
 

@@ -16,7 +16,7 @@ by its constraints and want operators to have full control.
 ### Requirement: file-format
 
 The daemon SHALL accept the config path via `--config PATH` (default
-`/etc/koios/pool-meta-fetcher.yaml`). The file SHALL be YAML 1.2, parsed strictly
+`$CNODE_HOME/priv/pool-meta-fetcher.yaml`). The file SHALL be YAML 1.2, parsed strictly
 (`yaml.v3:UnmarshalStrict`). Unknown top-level keys SHALL be rejected at startup with a
 clear error pointing at the offending line.
 
@@ -52,7 +52,8 @@ fetch:
   validation:               # response validators
   private_ip_policy:        # enum: block|allow_all|allow_list
   private_ip_allow_list:    # []string
-  retry:                    # backoff curve
+  retry:                    # max attempts + reserved state flag
+  pools_overrides_match_style: # exact|glob
   pools_overrides:          # per-pool tuning (list)
 
 database:                   # pgxpool tuning
@@ -89,7 +90,7 @@ the OS level because it also stops the DB poll query.
 
 | Field | Type | Default | Range | Painpoint | Notes |
 |---|---|---|---|---|---|
-| `fetch.poll.poll_interval_seconds` | int | `300` | `> 0` | P3 | Master tick — 5 min matches db-sync |
+| `fetch.poll.poll_interval_seconds` | int | `432000` | `> 0` | P3 | Master tick — 5 days matches Cardano mainnet epoch cadence |
 | `fetch.poll.min_poll_interval_seconds` | int | `60` | `> 0`, `<= poll_interval_seconds` | P3 | Per-pool floor — even fresh updates won't re-fetch faster than this |
 | `fetch.poll.failed_pool_retry_seconds` | int | `60` | `> 0`, `<= poll_interval_seconds` | P4 | Base interval for the failed-pool exponential backoff curve. Doubles each consecutive failure (see §fetch-retry). |
 
@@ -185,7 +186,7 @@ the OS level because it also stops the DB poll query.
 | `fetch.validation.json.max_string_length` | int | `8192` | P11 | Per-field string length cap |
 | `fetch.validation.json.max_keys_per_object` | int | `128` | P11 | Per-object key count cap |
 | `fetch.validation.json.max_array_length` | int | `256` | P11 | Per-array length cap |
-| `fetch.validation.json.allow_additional_fields` | bool | `true` | P11 | If false, missing `required_fields` is a failure |
+| `fetch.validation.json.allow_additional_fields` | bool | `true` | P11 | If false, top-level fields not listed in `required_fields` are rejected |
 
 #### Scenario: CIP-6 minimum check
 - **WHEN** a pool's JSON is `{ "name": "StakeCo", "ticker": "STAKE" }`
@@ -250,7 +251,7 @@ want. See `design.md` §2.
 
 | Field | Type | Default | Painpoint | Notes |
 |---|---|---|---|---|
-| `fetch.retry.max_attempts` | int | `10` | (design §9) | Per-pool consecutive failure cap. Implemented in-memory; excluded pools are skipped in `dispatch()` once `consecutive_failures >= max_attempts`. |
+| `fetch.retry.max_attempts` | int | `10` | (design §9) | Caps the exponential-backoff exponent (`base * 2^min(consecutive_failures, max_attempts)`); pools continue retrying at the capped interval. |
 | `fetch.retry.persist_state` | bool | `false` | P17 | Reserved for v2 (would persist retry counters to `grest.pool_offchain_retry_state`). Currently has no effect. |
 
 The backoff curve for failed pools is driven by **`fetch.poll.failed_pool_retry_seconds`**
@@ -265,8 +266,8 @@ where `consecutive_failures` is read pre-increment in the same SQL UPDATE, so th
 first failure schedules `base * 2^0 = base` seconds out. The discovery query picks
 the pool back up when `next_attempt_at <= now()`.
 
-The exponent is clamped to `[0, 10]` so the maximum delay is `base * 2^10` (about
-17 hours at the default 60 s base). A successful fetch (`UpsertBatch`) resets
+The exponent is clamped to `[0, max_attempts]` (default 10), so the maximum delay is
+`base * 2^max_attempts` (about 17 hours at the default 60 s base). A successful fetch (`UpsertBatch`) resets
 `consecutive_failures = 0` and `next_attempt_at = NULL`, returning the pool to
 the normal `poll_interval_seconds` cadence.
 
@@ -353,41 +354,40 @@ The daemon SHALL use the standard library `log/slog` package.
 
 ### Requirement: validation-rules
 
-The daemon SHALL validate the config at startup. Validation rules (full list):
+The daemon SHALL validate the config at startup against 30 rules:
 
-1. `database_url` is non-empty and parseable by `pgxpool.ParseConfig`.
+1. `database_url` is non-empty; URL form parses or libpq form contains `host=` and `dbname=`.
 2. `network_name ∈ {mainnet, preprod, preview, dijkstra}`.
-3. `fetch.poll.poll_interval_seconds > 0`.
-4. `fetch.poll.min_poll_interval_seconds > 0` AND `<= poll_interval_seconds`.
-4a. `fetch.poll.failed_pool_retry_seconds > 0` AND `<= poll_interval_seconds`.
-5. `fetch.work_queue.concurrency >= 1`.
-6. `fetch.work_queue.batch_size >= 1`.
-7. `fetch.work_queue.max_inflight >= concurrency`.
-8. `fetch.work_queue.write_batch_size >= 1`.
-9. `fetch.http.timeout_seconds > 0` AND `>= fetch.http.connect_timeout_seconds`.
-10. `fetch.http.connect_timeout_seconds > 0`.
-11. `fetch.http.max_redirects >= 0`.
-12. `fetch.http.tls_min_version ∈ {"1.2", "1.3"}`.
-13. `fetch.validation.min_body_bytes > 0` AND `< max_body_bytes`.
-14. `fetch.validation.max_body_bytes > 0` AND `<= 5242880` (5 MiB hard ceiling).
+3. `schema_name` is a non-empty SQL identifier (`^[A-Za-z_][A-Za-z0-9_]*$`, <= 63 chars).
+4. `fetch.poll.poll_interval_seconds > 0`.
+5. `fetch.poll.min_poll_interval_seconds > 0` AND `<= poll_interval_seconds`.
+6. `fetch.poll.failed_pool_retry_seconds > 0` AND `<= poll_interval_seconds`.
+7. `fetch.work_queue.concurrency >= 1`.
+8. `fetch.work_queue.batch_size >= 1`.
+9. `fetch.work_queue.max_inflight >= concurrency`.
+10. `fetch.work_queue.write_batch_size >= 1`.
+11. `fetch.http.timeout_seconds > 0`, `connect_timeout_seconds > 0`, and `connect_timeout_seconds <= timeout_seconds`.
+12. `fetch.http.max_redirects >= 0`.
+13. `fetch.http.tls_min_version ∈ {"1.2", "1.3"}`.
+14. `fetch.validation.min_body_bytes > 0`, `max_body_bytes > 0`, `min_body_bytes < max_body_bytes`, and `max_body_bytes <= 5242880` (5 MiB hard ceiling).
 15. `fetch.validation.allowed_content_types` non-empty.
 16. `fetch.validation.json.max_depth > 0`.
 17. `fetch.validation.json.max_string_length > 0`.
 18. `fetch.validation.hash.algorithm ∈ {"blake2b-256", "none"}`.
-18a. `fetch.validation.hash.log_mismatches` is bool (no further constraints).
-19. `fetch.private_ip_policy ∈ {"block", "allow_all", "allow_list"}`.
+19. `fetch.private_ip_policy ∈ {"block", "allow_all", "allow_list"}`; `allow_list` requires non-empty `private_ip_allow_list`, whose entries are bech32 pool IDs or globs; `pools_overrides[*].match` likewise.
 20. `fetch.retry.max_attempts >= 1`.
 21. `database.pool_max_conns >= 1`.
 22. `database.pool_min_conns >= 0` AND `<= pool_max_conns`.
 23. `database.statement_timeout_ms > 0`.
 24. `health.listen_port` in `[1, 65535]`.
-25. `health.readyz_db_grace_seconds > 0`.
-26. `logging.level ∈ {"debug", "info", "warn", "error"}`.
-27. `logging.format ∈ {"json", "text"}`.
-28. `fetch.pools_overrides_match_style ∈ {"exact", "glob"}` if set.
-29. Every entry in `fetch.pools_overrides[*].overrides` has keys drawn from the
-    allowlist: `{max_body_bytes, timeout_seconds, user_agent, private_ip_policy,
-    enabled}`.
+25. `health.listen_addr` is non-empty.
+26. `health.readyz_db_grace_seconds > 0`.
+27. `logging.level ∈ {"debug", "info", "warn", "error"}`.
+28. `logging.format ∈ {"json", "text"}`.
+29. `fetch.pools_overrides_match_style ∈ {"exact", "glob"}`.
+30. Every `fetch.pools_overrides[*].overrides` has at least one key drawn from
+    `{max_body_bytes, timeout_seconds, user_agent, private_ip_policy, enabled}` with a
+    valid value type/range for that key.
 
 #### Scenario: invalid
 - **WHEN** any single rule fails
@@ -417,8 +417,10 @@ following fields SHALL be hot-reloadable:
 Fields NOT hot-reloadable (require full restart):
 - `database_url` — connection pool cannot be half-replaced
 - `database.pool_*` — pgxpool doesn't support live reconfigure
-- `health.listen_addr`, `health.listen_port` — server cannot be unbound safely
+- `health.*` — health server cannot be reconfigured safely in place
 - `network_name` — affects logging only but treated as restart-required
+- `schema_name` — migrations/queries target the startup schema
+- `fetch.enabled` — process-level soft disable is read at startup
 
 On a SIGHUP, the daemon SHALL log a diff: `event=config_reloaded
 changed=["poll_interval_seconds: 300 → 600", ...]`.
@@ -447,7 +449,7 @@ network_name: mainnet
 fetch:
   enabled: true
   poll:
-    poll_interval_seconds: 300           # 5 min (matches db-sync default)
+    poll_interval_seconds: 432000        # 5 days (matches Cardano mainnet epoch cadence)
     min_poll_interval_seconds: 60        # don't re-fetch same pool more than once a minute
     failed_pool_retry_seconds: 60        # base for exponential backoff (see §fetch-retry)
   work_queue:
@@ -478,10 +480,10 @@ fetch:
       log_mismatches: true            # informational only; mismatches logged at info level
   private_ip_policy: block
   retry:
-    max_attempts: 10                    # in-memory cap; excludes a pool once consecutive_failures >= max_attempts
+    max_attempts: 10                    # caps backoff exponent; pools continue retrying at capped delay
     persist_state: false                # v1: retry state is in the grest.pool_offchain_metadata row
+  pools_overrides_match_style: exact
   pools_overrides:
-    pools_overrides_match_style: exact
     - match: "pool1verylargepool...bech32"
       overrides:
         max_body_bytes: 1048576       # 1 MiB for one specific pool

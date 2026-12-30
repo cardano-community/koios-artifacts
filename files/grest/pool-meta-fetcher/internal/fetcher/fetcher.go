@@ -7,7 +7,6 @@ package fetcher
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"path"
 	"strings"
@@ -22,17 +21,17 @@ import (
 // DBStore is the storage surface the fetcher needs. It is implemented by
 // *storage.Pool in production and by fakes in tests.
 type DBStore interface {
-	DiscoverWorkItems(ctx context.Context, batchSize int, pollStaleAfter, failedRetryAfter time.Duration, allowList, denyList []string) ([]storage.WorkItem, error)
+	DiscoverWorkItems(ctx context.Context, batchSize int, pollStaleAfter, minPollAfter time.Duration, allowList, denyList []string, afterPoolID int64) ([]storage.WorkItem, error)
 	UpsertBatch(ctx context.Context, batch []storage.PoolMetadata) error
-	MarkPoolAttempted(ctx context.Context, poolID, lastPoolUpdateID int64, metaURL string, succeeded bool, baseSeconds int) error
+	MarkPoolAttempted(ctx context.Context, poolID, lastPoolUpdateID int64, metaURL string, succeeded bool, baseSeconds, maxExponent int) error
 }
 
 // Fetcher is the cycle driver.
 type Fetcher struct {
 	cfg  atomic.Pointer[config.Config]
 	db   DBStore
-	pool *PoolFetcher
-	log  *slog.Logger
+	pool atomic.Pointer[PoolFetcher]
+	log  atomic.Pointer[slog.Logger]
 
 	// Per-cycle summaries (exposed at /debug/pools when enabled).
 	statsLk     sync.Mutex
@@ -54,13 +53,33 @@ func New(cfg *config.Config, db DBStore, pf *PoolFetcher, logger *slog.Logger) *
 	if logger == nil {
 		logger = slog.Default()
 	}
-	f := &Fetcher{
-		db:   db,
-		pool: pf,
-		log:  logger.With(slog.String("subsystem", "fetcher")),
-	}
+	f := &Fetcher{db: db}
+	f.log.Store(logger.With(slog.String("subsystem", "fetcher")))
 	f.cfg.Store(cfg)
+	f.pool.Store(pf)
 	return f
+}
+
+// SetPoolFetcher swaps the runtime PoolFetcher after a live reload.
+func (f *Fetcher) SetPoolFetcher(pf *PoolFetcher) {
+	if pf != nil {
+		f.pool.Store(pf)
+	}
+}
+
+// SetLogger swaps the fetcher logger after a live reload.
+func (f *Fetcher) SetLogger(l *slog.Logger) {
+	if l == nil {
+		l = slog.Default()
+	}
+	f.log.Store(l.With(slog.String("subsystem", "fetcher")))
+}
+
+func (f *Fetcher) logger() *slog.Logger {
+	if l := f.log.Load(); l != nil {
+		return l
+	}
+	return slog.Default()
 }
 
 // currentCfg returns the live config. Reads are lock-free and race-free.
@@ -108,54 +127,85 @@ func (f *Fetcher) runCycle(ctx context.Context) {
 	cfg := f.currentCfg()
 	cycleCtx, cancel := context.WithTimeout(ctx, f.intervalTimeout())
 	defer cancel()
-
-	items, err := f.db.DiscoverWorkItems(
-		cycleCtx,
-		cfg.Fetch.WorkQueue.BatchSize,
-		cfg.PollInterval(),
-		cfg.FailedPoolRetry(),
-		cfg.Fetch.WorkQueue.PoolIDAllowList,
-		cfg.Fetch.WorkQueue.PoolIDDenyList,
-	)
-	if err != nil {
-		f.log.Error("discover_work_items failed", slog.String("err", err.Error()))
-		return
+	if pf := f.pool.Load(); pf != nil {
+		pf.BeginCycle()
 	}
 
-	work := f.applyFilterLists(items)
-	skipped := len(items) - len(work)
+	batchSize := cfg.Fetch.WorkQueue.BatchSize
+	if batchSize < 1 {
+		batchSize = 100
+	}
+	var skipped, succeeded, failed int
+	var afterPoolID int64
+	for {
+		items, err := f.db.DiscoverWorkItems(
+			cycleCtx,
+			batchSize,
+			cfg.PollInterval(),
+			cfg.MinPollInterval(),
+			cfg.Fetch.WorkQueue.PoolIDAllowList,
+			cfg.Fetch.WorkQueue.PoolIDDenyList,
+			afterPoolID,
+		)
+		if err != nil {
+			f.logger().Error("discover_work_items failed", slog.String("err", err.Error()))
+			break
+		}
+		if len(items) == 0 {
+			break
+		}
+		afterPoolID = items[len(items)-1].PoolID
+		work := f.applyFilterLists(items)
+		skipped += len(items) - len(work)
 
-	results := f.dispatch(cycleCtx, work)
-	upsertBatch := f.collectSuccesses(results)
-
-	upsertErr := error(nil)
-	if len(upsertBatch) > 0 {
-		if upsertErr = f.db.UpsertBatch(cycleCtx, upsertBatch); upsertErr != nil {
-			f.log.Error("upsert_failed",
-				slog.Int("rows", len(upsertBatch)),
-				slog.String("err", upsertErr.Error()),
-			)
+		if len(work) > 0 {
+			batchSucceeded, batchFailed := f.processBatch(cycleCtx, cfg, work)
+			succeeded += batchSucceeded
+			failed += batchFailed
+		}
+		if len(items) < batchSize || cycleCtx.Err() != nil {
+			break
 		}
 	}
 
-	// Failed = result.Err != nil OR upsert failed for a successful result.
-	// A row whose payload fetched cleanly but failed to write must NOT count
-	// as a failure — otherwise we'd schedule exponential-backoff retry for
-	// data we never persisted, and on the next cycle we'd refetch just to
-	// hit the same DB error.
+	f.recordStats(start, skipped, succeeded, failed)
+}
+
+func (f *Fetcher) processBatch(ctx context.Context, cfg *config.Config, work []WorkItem) (int, int) {
+	results := f.dispatch(ctx, work)
+	successResults, upsertBatch := f.collectSuccesses(results)
+
+	writeBatchSize := cfg.Fetch.WorkQueue.WriteBatchSize
+	if writeBatchSize < 1 {
+		writeBatchSize = 50
+	}
+	upsertFailedIDs := map[int64]bool{}
+	for startIdx := 0; startIdx < len(upsertBatch); startIdx += writeBatchSize {
+		endIdx := startIdx + writeBatchSize
+		if endIdx > len(upsertBatch) {
+			endIdx = len(upsertBatch)
+		}
+		if err := f.db.UpsertBatch(ctx, upsertBatch[startIdx:endIdx]); err != nil {
+			f.logger().Error("upsert_failed",
+				slog.Int("rows", endIdx-startIdx),
+				slog.String("err", err.Error()),
+			)
+			for _, r := range successResults[startIdx:endIdx] {
+				upsertFailedIDs[r.PoolID] = true
+			}
+		}
+	}
+
 	failedCount := 0
 	for _, r := range results {
-		if !r.Succeeded() {
-			failedCount++
-		} else if upsertErr != nil {
+		if !r.Succeeded() || upsertFailedIDs[r.PoolID] {
 			failedCount++
 		}
 	}
 	if failedCount > 0 {
-		f.markFailedAttempts(cycleCtx, results)
+		f.markFailedAttempts(ctx, results, upsertFailedIDs)
 	}
-
-	f.recordStats(start, skipped, len(upsertBatch), failedCount)
+	return len(upsertBatch) - len(upsertFailedIDs), failedCount
 }
 
 // markFailedAttempts records a failed-attempt marker for every result
@@ -166,14 +216,15 @@ func (f *Fetcher) runCycle(ctx context.Context) {
 // a placeholder row in pool_offchain_metadata (URL only, meta_hash/meta_json
 // NULL, is_valid=FALSE) so the discovery query picks the pool back up on
 // the failure cadence rather than the success cadence.
-func (f *Fetcher) markFailedAttempts(ctx context.Context, results []Result) {
+func (f *Fetcher) markFailedAttempts(ctx context.Context, results []Result, upsertFailedIDs map[int64]bool) {
 	baseSecs := int(f.currentCfg().FailedPoolRetry().Seconds())
+	maxExponent := f.currentCfg().Fetch.Retry.MaxAttempts
 	for _, r := range results {
-		if r.Succeeded() && r.Validated != nil {
+		if r.Succeeded() && !upsertFailedIDs[r.PoolID] {
 			continue // successful fetch + successful upsert: nothing to mark
 		}
-		if err := f.db.MarkPoolAttempted(ctx, r.PoolID, r.PoolUpdateID, r.URL, false, baseSecs); err != nil {
-			f.log.Warn("mark_failed_attempt_failed",
+		if err := f.db.MarkPoolAttempted(ctx, r.PoolID, r.PoolUpdateID, r.URL, false, baseSecs, maxExponent); err != nil {
+			f.logger().Warn("mark_failed_attempt_failed",
 				slog.Int64("pool_id", r.PoolID),
 				slog.String("err", err.Error()),
 			)
@@ -209,9 +260,13 @@ func (f *Fetcher) applyFilterLists(items []storage.WorkItem) []WorkItem {
 		if poolMatched(bech32, deny) {
 			continue
 		}
+		if !resolvePoolConfig(cfg, bech32).Enabled {
+			continue
+		}
 		out = append(out, WorkItem{
 			PoolID:         wi.PoolID,
 			PoolUpdateID:   wi.PoolUpdateID,
+			PMRID:          wi.PMRID,
 			URL:            wi.URL,
 			OnChainHash:    wi.OnChainHash,
 			Bech32:         bech32,
@@ -220,6 +275,55 @@ func (f *Fetcher) applyFilterLists(items []storage.WorkItem) []WorkItem {
 		})
 	}
 	return out
+}
+
+type resolvedPoolConfig struct {
+	Enabled         bool
+	MaxBodyBytes    int
+	Timeout         time.Duration
+	UserAgent       string
+	PrivateIPPolicy string
+}
+
+// resolvePoolConfig applies matching fetch.pools_overrides records on top of
+// the global config. Later matching records win over earlier ones.
+func resolvePoolConfig(cfg *config.Config, pool string) resolvedPoolConfig {
+	res := resolvedPoolConfig{
+		Enabled:         cfg.Fetch.Enabled,
+		MaxBodyBytes:    cfg.Fetch.Validation.MaxBodyBytes,
+		Timeout:         cfg.HTTPTimeout(),
+		UserAgent:       cfg.Fetch.HTTP.UserAgent,
+		PrivateIPPolicy: string(cfg.Fetch.PrivateIPPolicy),
+	}
+	lowerPool := strings.ToLower(pool)
+	for _, ov := range cfg.Fetch.PoolsOverrides {
+		match := strings.ToLower(ov.Match)
+		matched := false
+		if cfg.Fetch.PoolsOverridesMatch == config.MatchGlob {
+			matched, _ = path.Match(match, lowerPool)
+		} else {
+			matched = match == lowerPool
+		}
+		if !matched {
+			continue
+		}
+		if n, ok := ov.Int("max_body_bytes"); ok && n > 0 {
+			res.MaxBodyBytes = n
+		}
+		if n, ok := ov.Int("timeout_seconds"); ok && n > 0 {
+			res.Timeout = time.Duration(n) * time.Second
+		}
+		if s, ok := ov.String("user_agent"); ok && s != "" {
+			res.UserAgent = s
+		}
+		if s, ok := ov.String("private_ip_policy"); ok && config.PrivateIPPolicyEnum(s).Valid() {
+			res.PrivateIPPolicy = s
+		}
+		if b, ok := ov.Bool("enabled"); ok {
+			res.Enabled = b
+		}
+	}
+	return res
 }
 
 // poolAllowed returns true when allow is empty (everyone allowed) or when
@@ -307,6 +411,7 @@ func (f *Fetcher) dispatch(ctx context.Context, work []WorkItem) []Result {
 		return nil
 	}
 	cfg := f.currentCfg()
+	pf := f.pool.Load()
 	concurrency := cfg.Fetch.WorkQueue.Concurrency
 	maxInflight := cfg.Fetch.WorkQueue.MaxInflight
 	if concurrency < 1 {
@@ -340,15 +445,13 @@ func (f *Fetcher) dispatch(ctx context.Context, work []WorkItem) []Result {
 				if ctx.Err() != nil {
 					return
 				}
-				if f.pool.ShouldSkip(w) {
-					f.log.Debug("pool_skipped_max_retries",
-						slog.Int64("pool_id", w.PoolID),
-						slog.Uint64("retries", uint64(f.pool.RetryCount(w.PoolID))),
-					)
-					results <- Result{PoolID: w.PoolID, Err: fmt.Errorf("max retries: %d", f.pool.RetryCount(w.PoolID))}
-					continue
-				}
-				results <- *f.pool.Fetch(ctx, w)
+				resolved := resolvePoolConfig(cfg, w.Bech32)
+				results <- *pf.FetchWithOptions(ctx, w, PoolFetchOptions{
+					MaxBodyBytes:    resolved.MaxBodyBytes,
+					Timeout:         resolved.Timeout,
+					UserAgent:       resolved.UserAgent,
+					PrivateIPPolicy: resolved.PrivateIPPolicy,
+				})
 			}
 		}()
 	}
@@ -365,14 +468,16 @@ func (f *Fetcher) dispatch(ctx context.Context, work []WorkItem) []Result {
 	return out
 }
 
-// collectSuccesses returns the rows ready for batched UPSERT.
-func (f *Fetcher) collectSuccesses(results []Result) []storage.PoolMetadata {
+// collectSuccesses returns the successful results and the rows ready for batched UPSERT.
+func (f *Fetcher) collectSuccesses(results []Result) ([]Result, []storage.PoolMetadata) {
 	now := time.Now().UTC()
+	okResults := make([]Result, 0, len(results))
 	out := make([]storage.PoolMetadata, 0, len(results))
 	for _, r := range results {
 		if !r.Succeeded() {
 			continue
 		}
+		okResults = append(okResults, r)
 		meta := storage.PoolMetadata{
 			PoolID:         r.PoolID,
 			MetaURL:        r.URL,
@@ -384,7 +489,7 @@ func (f *Fetcher) collectSuccesses(results []Result) []storage.PoolMetadata {
 		}
 		out = append(out, meta)
 	}
-	return out
+	return okResults, out
 }
 
 // recordStats updates the /debug/pools snapshot and emits the per-cycle summary.
@@ -398,7 +503,7 @@ func (f *Fetcher) recordStats(start time.Time, skipped, succeeded, failed int) {
 	f.lastSkip.Store(uint64(skipped))
 	f.lastDurMS.Store(durMS)
 
-	f.log.Info("cycle_summary",
+	f.logger().Info("cycle_summary",
 		slog.Int("succeeded", succeeded),
 		slog.Int("failed", failed),
 		slog.Int("skipped", skipped),
@@ -414,8 +519,8 @@ func (f *Fetcher) Snapshot() map[string]any {
 	f.statsLk.Unlock()
 
 	recent := []map[string]any{}
-	if f.pool != nil {
-		for _, rs := range f.pool.RetrySnapshot(f.currentCfg().Fetch.Poll.FailedPoolRetrySeconds) {
+	if pf := f.pool.Load(); pf != nil {
+		for _, rs := range pf.RetrySnapshot(f.currentCfg().Fetch.Poll.FailedPoolRetrySeconds, f.currentCfg().Fetch.Retry.MaxAttempts) {
 			recent = append(recent, map[string]any{
 				"pool_id":      rs.PoolID,
 				"attempts":     rs.Attempts,

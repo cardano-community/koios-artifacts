@@ -4,12 +4,14 @@ on:
   push:
     paths:
       - 'files/grest/pool-meta-fetcher/**'
+      - 'files/grest/rpc/00_cached_tables/pool_offchain_*.sql'
       - 'openspec/specs/pool-offchain-fetcher/**'
       - 'openspec/specs/pool-meta-fetcher-config/**'
       - '.github/workflows/pool-meta-fetcher.yml'
   pull_request:
     paths:
       - 'files/grest/pool-meta-fetcher/**'
+      - 'files/grest/rpc/00_cached_tables/pool_offchain_*.sql'
 
 jobs:
   unit:
@@ -24,7 +26,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
+          go-version: '1.26'
 
       - name: Cache modules
         uses: actions/cache@v4
@@ -88,7 +90,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
+          go-version: '1.26'
 
       - name: Cache modules
         uses: actions/cache@v4

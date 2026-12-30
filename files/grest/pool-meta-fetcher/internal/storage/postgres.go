@@ -12,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -74,6 +75,9 @@ func NewPool(ctx context.Context, dbURL string, opts PoolOptions) (*Pool, error)
 	if opts.ApplicationName != "" {
 		cfg.ConnConfig.Config.RuntimeParams["application_name"] = opts.ApplicationName
 	}
+	if opts.StatementTimeout > 0 {
+		cfg.ConnConfig.Config.RuntimeParams["statement_timeout"] = strconv.FormatInt(opts.StatementTimeout.Milliseconds(), 10)
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -101,6 +105,7 @@ func (p *Pool) Ping(ctx context.Context) (time.Time, time.Duration, error) {
 type WorkItem struct {
 	PoolID         int64
 	PoolUpdateID   int64
+	PMRID          int64
 	URL            string
 	OnChainHash    []byte
 	Bech32         string // public.pool_hash.view — used by allow_list / deny_list
@@ -118,17 +123,19 @@ func (p *Pool) DiscoverWorkItems(
 	ctx context.Context,
 	batchSize int,
 	pollStaleAfter time.Duration,
-	failedRetryAfter time.Duration,
+	minPollAfter time.Duration,
 	allowList, denyList []string,
+	afterPoolID int64,
 ) ([]WorkItem, error) {
 	schemaIdent := pgx.Identifier{p.Schema()}.Sanitize()
-	// Per-pool retry cadence is encoded in next_attempt_at by MarkPoolAttempted;
-	// the failedRetryAfter argument is accepted for backward-compat but unused.
 	var pollSecs int64 = int64(pollStaleAfter.Seconds())
 	if pollSecs <= 0 {
 		pollSecs = 60
 	}
-	_ = failedRetryAfter
+	var minPollSecs int64 = int64(minPollAfter.Seconds())
+	if minPollSecs <= 0 {
+		minPollSecs = 60
+	}
 	q := fmt.Sprintf(`
 WITH latest_pu AS (
   SELECT DISTINCT ON (pu.hash_id)
@@ -142,6 +149,7 @@ WITH latest_pu AS (
 SELECT
   ph.id,
   lp.pu_id,
+  pmr.id,
   pmr.url,
   pmr.hash,
   ph.view,
@@ -152,19 +160,22 @@ JOIN public.pool_hash          ph  ON ph.id  = lp.pool_hash_id
 JOIN public.pool_metadata_ref  pmr ON pmr.id = lp.meta_id
 LEFT JOIN %s.pool_offchain_metadata pom ON pom.pool_id = ph.id
 WHERE pmr.url IS NOT NULL
+  AND ph.id > $4
   AND (
        pom.pool_id IS NULL                                                                  -- brand-new pool
-    OR pom.last_pool_update_id IS DISTINCT FROM lp.pu_id                                     -- on-chain change
+    OR (pom.last_pool_update_id IS DISTINCT FROM lp.pu_id                                   -- on-chain change
+        AND pom.last_polled < now() - make_interval(secs => $3::bigint))                    -- ...honoring min_poll_interval
     -- last attempt was success AND it's old enough (long poll cycle)
     OR (pom.next_attempt_at IS NULL
         AND pom.last_succeeded_polled_at < now() - make_interval(secs => $1::bigint))
     -- last attempt was failure; the daemon set next_attempt_at to
-    -- now() + base * 2^(count-1) on the failure. Check the schedule.
+    -- now() + base * 2^n on the failure. Check the schedule.
     OR (pom.next_attempt_at IS NOT NULL AND pom.next_attempt_at <= now())
   )
+ORDER BY ph.id
 LIMIT $2;
 `, schemaIdent)
-	rows, err := p.Query(ctx, q, pollSecs, batchSize)
+	rows, err := p.Query(ctx, q, pollSecs, batchSize, minPollSecs, afterPoolID)
 	if err != nil {
 		return nil, fmt.Errorf("discover work: %w", err)
 	}
@@ -174,7 +185,7 @@ LIMIT $2;
 	for rows.Next() {
 		var wi WorkItem
 		if err := rows.Scan(
-			&wi.PoolID, &wi.PoolUpdateID, &wi.URL, &wi.OnChainHash, &wi.Bech32,
+			&wi.PoolID, &wi.PoolUpdateID, &wi.PMRID, &wi.URL, &wi.OnChainHash, &wi.Bech32,
 			&wi.LastPolled, &wi.LastPoolUpdate,
 		); err != nil {
 			return nil, fmt.Errorf("scan work item: %w", err)
@@ -230,10 +241,8 @@ func (p *Pool) UpsertBatch(ctx context.Context, batch []PoolMetadata) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	schemaIdent := pgx.Identifier{p.Schema()}.Sanitize()
 	tableIdent := pgx.Identifier{p.Schema(), "pool_offchain_metadata"}.Sanitize()
 	stageIdent := pgx.Identifier{"pmf_stage"}.Sanitize()
-	_ = schemaIdent // tableIdent already encodes the schema; this kept for clarity in case the stage ever differs.
 
 	// Stage the batch into a temp table (LIKE target) and merge with ON
 	// CONFLICT. Concurrent per-cycle runs would NOT collide because the
@@ -311,12 +320,12 @@ ON CONFLICT (pool_id) DO UPDATE SET
 //   - bumps last_polled and last_failed_polled_at to now
 //   - increments consecutive_failures
 //   - schedules next_attempt_at = now() + base * 2^(consecutive_failures-1),
-//     capped at base * 2^10
+//     capped at base * 2^max_attempts
 //   - if no row exists yet (brand-new pool, first attempt failed), creates
 //     a placeholder row with the URL but NULL meta_hash / meta_json and
 //     is_valid = FALSE. Subsequent successful fetches populate the payload
 //     via UpsertBatch.
-func (p *Pool) MarkPoolAttempted(ctx context.Context, poolID, lastPoolUpdateID int64, metaURL string, succeeded bool, baseSeconds int) error {
+func (p *Pool) MarkPoolAttempted(ctx context.Context, poolID, lastPoolUpdateID int64, metaURL string, succeeded bool, baseSeconds, maxExponent int) error {
 	tableIdent := pgx.Identifier{p.Schema(), "pool_offchain_metadata"}.Sanitize()
 	if succeeded {
 		// Successful path goes through UpsertBatch (which already resets
@@ -326,6 +335,12 @@ func (p *Pool) MarkPoolAttempted(ctx context.Context, poolID, lastPoolUpdateID i
 	}
 	if baseSeconds < 1 {
 		baseSeconds = 60
+	}
+	if maxExponent < 0 {
+		maxExponent = 0
+	}
+	if maxExponent > 20 {
+		maxExponent = 20
 	}
 	// UPSERT: on first failure (no row yet) create a placeholder row with
 	// the URL but no payload; on subsequent failures update the existing
@@ -344,16 +359,11 @@ ON CONFLICT (pool_id) DO UPDATE SET
   last_polled           = now(),
   last_failed_polled_at = now(),
   consecutive_failures   = %s.consecutive_failures + 1,
-  next_attempt_at       = now() + make_interval(secs => $4::bigint * pow(2, GREATEST(0, LEAST(%s.consecutive_failures, 10)))::bigint)
+  next_attempt_at       = now() + make_interval(secs => $4::bigint * pow(2, GREATEST(0, LEAST(%s.consecutive_failures, $5::int)))::bigint)
 `, tableIdent, tableIdent, tableIdent)
-	_, err := p.Exec(ctx, sql, poolID, metaURL, lastPoolUpdateID, int64(baseSeconds))
+	_, err := p.Exec(ctx, sql, poolID, metaURL, lastPoolUpdateID, int64(baseSeconds), maxExponent)
 	return err
 }
-
-// AdjustMetaBytesCheckConstraint was removed when the meta_bytes column was
-// dropped from grest.pool_offchain_metadata (the daemon stores meta_json + the
-// 32-byte meta_hash, never the raw bytes). See §schema in
-// openspec/specs/pool-offchain-metadata-cache/spec.md.
 
 // FetchError is the payload passed to InsertFetchError. Fields map 1:1 to
 // <schema>.pool_offchain_fetch_error columns.
@@ -427,7 +437,7 @@ func RunMigrations(ctx context.Context, dbURL, schema string) error {
 	// Without this, golang-migrate's CREATE TABLE schema_migrations fails
 	// because the target schema does not yet exist (the schema is normally
 	// created by migration 0001). The CREATE is idempotent.
-	if err := ensureSchema(dbURL, schema); err != nil {
+	if err := ensureSchema(ctx, dbURL, schema); err != nil {
 		return fmt.Errorf("ensure schema: %w", err)
 	}
 
@@ -443,24 +453,30 @@ func RunMigrations(ctx context.Context, dbURL, schema string) error {
 	if err != nil {
 		return fmt.Errorf("parse db url: %w", err)
 	}
-	driver, err := migratepgx.WithInstance(stdlib.OpenDB(*cfg.ConnConfig), &migratepgx.Config{
+	sqlDB := stdlib.OpenDB(*cfg.ConnConfig)
+	defer func() { _ = sqlDB.Close() }()
+	driver, err := migratepgx.WithInstance(sqlDB, &migratepgx.Config{
 		// Pin the schema_migrations bookkeeping table into the same schema as
 		// the daemon's table (no default-search_path / no creation in public).
 		MigrationsTable: "schema_migrations",
 		SchemaName:      schema,
 	})
 	if err != nil {
+		_ = sqlDB.Close()
 		return fmt.Errorf("create migrate driver: %w", err)
 	}
 	migSrc, err := migrateiofs.New(srcFS, "migrations")
 	if err != nil {
+		_ = sqlDB.Close()
 		return fmt.Errorf("new iofs source: %w", err)
 	}
-	defer migSrc.Close()
 	m, err := migrate.NewWithInstance("iofs", migSrc, "postgres", driver)
 	if err != nil {
+		_ = migSrc.Close()
+		_ = sqlDB.Close()
 		return fmt.Errorf("new migrator: %w", err)
 	}
+	defer func() { _, _ = m.Close() }()
 	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
@@ -469,19 +485,19 @@ func RunMigrations(ctx context.Context, dbURL, schema string) error {
 
 // ensureSchema creates the configured schema if it doesn't exist. Safe to
 // call repeatedly (uses IF NOT EXISTS).
-func ensureSchema(dbURL, schema string) error {
+func ensureSchema(ctx context.Context, dbURL, schema string) error {
 	cfg, err := pgxpool.ParseConfig(dbURL)
 	if err != nil {
 		return err
 	}
-	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 	sql := fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %s;`,
 		pgx.Identifier{schema}.Sanitize())
-	_, err = pool.Exec(context.Background(), sql)
+	_, err = pool.Exec(ctx, sql)
 	return err
 }
 
@@ -489,28 +505,18 @@ func ensureSchema(dbURL, schema string) error {
 // When tmpdir is non-empty the caller is responsible for removing it.
 func buildMigrationsSource(schema string) (fs.FS, string, error) {
 	if dir := osGetenvFunc("KOIOS_MIGRATIONS_DIR"); dir != "" {
-		return renderMigrationsToTempDir(os.DirFS(dir), schema, dir)
+		return renderMigrationsToTempDir(os.DirFS(dir), schema)
 	}
-	return renderMigrationsToTempDir(migrationsFS, schema, "")
+	return renderMigrationsToTempDir(migrationsFS, schema)
 }
 
 // renderMigrationsToTempDir walks the supplied FS, replaces {schema} in every
-// .sql file, and writes the result to a tempdir (or to a baseDir override).
-// Returns an OS-DirFS that the migrate.iofs source can drive directly with
-// the "migrations" prefix.
-func renderMigrationsToTempDir(src fs.FS, schema string, baseDir string) (fs.FS, string, error) {
-	var out string
-	if baseDir != "" {
-		out = baseDir
-		if err := os.MkdirAll(out, 0o755); err != nil {
-			return nil, "", err
-		}
-	} else {
-		var err error
-		out, err = os.MkdirTemp("", "pool-meta-fetcher-mig-*")
-		if err != nil {
-			return nil, "", err
-		}
+// .sql file, and writes the result to a tempdir. Returns an OS-DirFS that the
+// migrate.iofs source can drive directly with the "migrations" prefix.
+func renderMigrationsToTempDir(src fs.FS, schema string) (fs.FS, string, error) {
+	out, err := os.MkdirTemp("", "pool-meta-fetcher-mig-*")
+	if err != nil {
+		return nil, "", err
 	}
 	migSubdir := out + "/migrations"
 	if err := os.MkdirAll(migSubdir, 0o755); err != nil {

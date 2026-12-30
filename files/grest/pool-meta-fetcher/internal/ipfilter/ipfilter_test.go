@@ -106,3 +106,25 @@ func TestIsIPBlockedHelper(t *testing.T) {
 		t.Error("expected IsIPBlocked(other) == false")
 	}
 }
+
+// TestBlockPolicyIgnoresAllowList ensures allow_list exemptions only apply
+// when the policy is allow_list.
+func TestBlockPolicyIgnoresAllowList(t *testing.T) {
+	const poolID = "pool1exempt"
+	f := New(PolicyBlock, []string{poolID}, nil)
+	ctx := context.WithValue(context.Background(), PoolIDKey{}, poolID)
+	_, err := f.DialContext(ctx, "tcp", "127.0.0.1:80")
+	if !IsIPBlocked(err) {
+		t.Fatalf("expected blocked under block policy, got %v", err)
+	}
+}
+
+// TestPolicyOverrideAllowsAll verifies per-request policy overrides.
+func TestPolicyOverrideAllowsAll(t *testing.T) {
+	f := New(PolicyBlock, nil, nil)
+	ctx := WithPolicyOverride(context.Background(), PolicyAllowAll)
+	_, err := f.DialContext(ctx, "tcp", "127.0.0.1:1")
+	if IsIPBlocked(err) {
+		t.Fatalf("expected policy override to bypass block, got %v", err)
+	}
+}

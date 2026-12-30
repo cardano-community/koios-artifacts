@@ -60,8 +60,7 @@ but can be larger (long descriptions, multiple social URLs).
 Default proposed: **524288 bytes (512 KiB)**. Configurable both up and down. 512 B stays as
 the absolute minimum allowed (so operators can re-impose SMASH parity if needed).
 
-A PostgreSQL CHECK constraint enforces the cap at the DB level so a misbehaving daemon
-can't exceed it.
+The cap is enforced at fetch time before parsing; the live table stores parsed `meta_json` and the 32-byte `meta_hash`, not raw body bytes.
 
 ## 5. Hash algorithm: Blake2b-256 (NOT SHA-256)
 
@@ -85,7 +84,7 @@ Override: `allow_private_urls: true` (for local cluster testing; mirrors
 
 ## 7. Polling cadence: 432000 seconds (5 days) default for successful pools
 
-Mirrors db-sync default. `poll_interval_seconds` config (default 300). The daemon ticks on
+Mirrors db-sync default. `poll_interval_seconds` config (default 432000). The daemon ticks on
 a single `time.Ticker`; per-pool work is parallelised by a worker pool sized via
 `concurrency`.
 
@@ -120,23 +119,13 @@ This naturally re-fetches pools whose URL/hash changed AND pools whose row has g
 
 ## 9. Backoff strategy
 
-Per-pool in-memory retry counter with exponential backoff:
+Backoff is driven by `fetch.poll.failed_pool_retry_seconds` (default 60s) and the
+per-row `consecutive_failures` counter: `next_attempt_at = now() + base * 2^consecutive_failures`
+where the exponent is clamped to `[0, max_attempts]`. Pools keep retrying at the capped
+interval rather than being permanently excluded.
 
-```
-delay(n) = min(
-  backoff_max_seconds,
-  backoff_initial_seconds + 2^n * 60
-)
-where n = retry_count
-```
-
-Default: `backoff_initial_seconds = 30`, `backoff_max_seconds = 86400` (24h), `max_retries
-= 10`. After `max_retries`, the pool is excluded from the work queue until the daemon
-restarts (operator decision).
-
-We do NOT persist retry state across restarts in v1 — the daemon will re-encounter failed
-pools on its next tick. This matches the user's "keep it simple" preference. (Upgrade path
-for v2: optional `grest.pool_offchain_retry_state` table.)
+Retry/backoff state lives in `grest.pool_offchain_metadata`; per-attempt failure details are
+appended to `grest.pool_offchain_fetch_error`. `fetch.retry.persist_state` remains reserved.
 
 ## 10. Health endpoint (NOT metrics)
 
@@ -167,16 +156,14 @@ fields: `database_url`, `network_name`. Optional fields all have safe defaults (
 
 ## 14. Rollout ordering
 
-1. Apply SQL migration creating `grest.pool_offchain_metadata` (additive — no breaking
-   changes yet, existing RPCs continue reading `public.off_chain_pool_data`).
-2. Deploy the Go daemon, let it populate the new table. Both data sources coexist.
-3. Deploy the RPC repointing migration (now reads from new table). Existing API
-   contract is preserved; only the internal data source changes.
-4. Set `insert_options.offchain_pool_data: disable` in db-sync config.
-5. After one full polling cycle (~10 min), `public.off_chain_pool_data` is unused by gRest.
-   db-sync keeps writing to it but it's safe to leave for a grace period.
-6. Rollback procedure is the reverse of the above; the new table can be dropped only
-   after the RPCs are repointed back to `public.off_chain_pool_data`.
+1. Deploy the SQL files in `files/grest/rpc/00_cached_tables/` and the updated pool RPCs.
+2. Run `koios-pool-meta-fetcher`; it applies its embedded migrations and populates
+   `grest.pool_offchain_metadata` on the first cycle.
+3. Ensure db-sync has `insert_options.offchain_pool_data: disable` so db-sync's own
+   off-chain tables are not populated/created.
+
+No migration or fallback from db-sync's off-chain tables is required; they are not part
+of this deployment.
 
 ## 15. Painpoints of db-sync SMASH fetcher — addressed by which config knob
 
@@ -188,10 +175,10 @@ full control.
 
 | # | Painpoint in db-sync/SMASH | Reference | Knob in `specs/pool-meta-fetcher-config` |
 |---|---|---|---|
-| P1 | Body size hardcoded to 512 B, rejecting large valid metadata | `OffChain/Http.hs:82` | `fetch.validation.max_body_bytes` (default 524288) + DB CHECK constraint |
+| P1 | Body size hardcoded to 512 B, rejecting large valid metadata | `OffChain/Http.hs:82` | `fetch.validation.max_body_bytes` (default 524288), enforced at fetch time |
 | P2 | Content-Type allowlist is hardcoded with no way to extend | `OffChain/Http.hs:201-209` | `fetch.validation.allowed_content_types` (list) + `fetch.validation.allow_text_html_with_brace` |
 | P3 | Successful pools cycle every `poll_interval_seconds` (default 432000 = 5 days, matching Cardano mainnet epoch cadence). Failed pools get a fast retry cadence via `failed_pool_retry_seconds` (default 60s), with exponential backoff per row (`base * 2^(count-1)`, capped at 2^10 * base). | `OffChain.hs:308` | `fetch.poll_interval_seconds` + `fetch.failed_pool_retry_seconds` + per-row `next_attempt_at` in `grest.pool_offchain_metadata` |
-| P4 | Backoff curve is hand-coded in Haskell; can't tune `30 + 2^n * 60` | `OffChain/FetchQueue.hs:30-35` | `fetch.retry.backoff_initial_seconds`, `fetch.retry.backoff_max_seconds`, `fetch.retry.max_attempts` |
+| P4 | Backoff curve is hand-coded in Haskell; can't tune `30 + 2^n * 60` | `OffChain/FetchQueue.hs:30-35` | `fetch.poll.failed_pool_retry_seconds` (base for `next_attempt_at = now() + base * 2^n`, exponent capped at 10) + `fetch.retry.max_attempts` |
 | P5 | No HTTP timeout configured; relies on http-client default (~30s) | `OffChain/Http.hs:84` | `fetch.http.timeout_seconds`, `fetch.http.connect_timeout_seconds` |
 | P6 | User-Agent fixed and unmemorable (`cardano-db-sync/...`) | `OffChain/Http.hs:73` | `fetch.http.user_agent` (default `koios-pool-meta-fetcher/<version>`) |
 | P7 | Batch size hardcoded to 100 work items per cycle | `OffChain.hs:92` | `fetch.work_queue.batch_size`, `fetch.work_queue.max_inflight` |
@@ -250,8 +237,7 @@ can be resolved when each is implemented:
 
 1. **`grest_owner` role**: separate role (proposal) vs reuse `authenticator`. We default
    to creating `grest_owner` (least privilege). Final call at PR review.
-2. **CHECK constraint coupling**: hardcode `OCTET_LENGTH(meta_bytes) <= 5242880` in the
-   migration, and `ALTER` on startup if `max_body_bytes` differs (the user-facing
-   config knob). Implemented in `internal/storage/postgres.go`.
+2. **Body size cap**: enforced at fetch time from `fetch.validation.max_body_bytes`; the
+   live table stores parsed `meta_json` + `meta_hash`, not raw bytes, so no DB CHECK is needed.
 3. **Bcrypt for `application_users.csv`**: SMASH uses cleartext + comparison. We're
    not re-implementing SMASH auth — n/a.

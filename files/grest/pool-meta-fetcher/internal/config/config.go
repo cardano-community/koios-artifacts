@@ -1,6 +1,6 @@
 // Package config defines the YAML schema, defaults, and validation rules for
 // the koios-pool-meta-fetcher daemon. The configuration model is specified in
-// openspec/specs/pool-meta-fetcher-config/spec.md and validated against 32 rules.
+// openspec/specs/pool-meta-fetcher-config/spec.md and validated against 30 rules.
 package config
 
 import (
@@ -34,7 +34,7 @@ type Config struct {
 }
 
 // Load reads the YAML file at path, applies defaults, and validates against the
-// 32-rule schema. On any validation failure it returns a *ValidationError with
+// 30-rule schema. On any validation failure it returns a *ValidationError with
 // the offending field, expected rule, and current value.
 func Load(path string, logger *slog.Logger) (*Config, error) {
 	raw, err := os.ReadFile(path)
@@ -174,6 +174,32 @@ type RetryConfig struct {
 type PoolOverride struct {
 	Match     string         `yaml:"match"`
 	Overrides map[string]any `yaml:"overrides"`
+}
+
+func (o PoolOverride) Int(key string) (int, bool) {
+	v, ok := o.Overrides[key]
+	if !ok {
+		return 0, false
+	}
+	return asInt(v)
+}
+
+func (o PoolOverride) String(key string) (string, bool) {
+	v, ok := o.Overrides[key]
+	if !ok {
+		return "", false
+	}
+	s, ok := v.(string)
+	return s, ok
+}
+
+func (o PoolOverride) Bool(key string) (bool, bool) {
+	v, ok := o.Overrides[key]
+	if !ok {
+		return false, false
+	}
+	b, ok := v.(bool)
+	return b, ok
 }
 
 type MatchStyleEnum string
@@ -374,7 +400,7 @@ func (c *Config) ConnectTimeout() time.Duration {
 }
 
 // -----------------------------------------------------------------------------
-// Validation (the 32 rules from openspec/specs/pool-meta-fetcher-config/spec.md)
+// Validation (the 30 rules from openspec/specs/pool-meta-fetcher-config/spec.md)
 // -----------------------------------------------------------------------------
 
 // ValidationError is returned by Validate with a precise pointer to the
@@ -389,7 +415,7 @@ func (e *ValidationError) Error() string {
 	return fmt.Sprintf("invalid_config field=%s value=%v reason=%q", e.Field, e.Value, e.Reason)
 }
 
-// Validate enforces the 32-rule schema. Returns nil on success or a
+// Validate enforces the 30-rule schema. Returns nil on success or a
 // *ValidationError on the first failure (rules are checked in order).
 func (c *Config) Validate() error {
 	for i, rule := range configRules {
@@ -721,11 +747,17 @@ var configRules = []configRule{
 				Value: c.Fetch.PoolsOverridesMatch, Reason: "must be exact|glob"}
 		}
 	},
-	// 30 — pools_overrides[*].overrides keys must be in allowedOverrideKeys
+	// 30 — pools_overrides[*].overrides keys and values must be valid
 	func(c *Config) error {
 		for i, ov := range c.Fetch.PoolsOverrides {
-			seen := map[string]bool{}
-			for k := range ov.Overrides {
+			if len(ov.Overrides) == 0 {
+				return &ValidationError{
+					Field:  fmt.Sprintf("fetch.pools_overrides[%d].overrides", i),
+					Value:  ov.Overrides,
+					Reason: "must declare at least one override key",
+				}
+			}
+			for k, v := range ov.Overrides {
 				if !allowedOverrideKeys[k] {
 					return &ValidationError{
 						Field:  fmt.Sprintf("fetch.pools_overrides[%d].overrides", i),
@@ -733,20 +765,45 @@ var configRules = []configRule{
 						Reason: "unknown override key (allowed: max_body_bytes, timeout_seconds, user_agent, private_ip_policy, enabled)",
 					}
 				}
-				seen[k] = true
-			}
-			if len(seen) == 0 {
-				return &ValidationError{
-					Field:  fmt.Sprintf("fetch.pools_overrides[%d].overrides", i),
-					Value:  ov.Overrides,
-					Reason: "must declare at least one override key",
+				var reason string
+				switch k {
+				case "max_body_bytes":
+					n, ok := asInt(v)
+					if !ok || n <= 0 || n > 5*1024*1024 {
+						reason = "must be an integer in 1..5242880"
+					}
+				case "timeout_seconds":
+					n, ok := asInt(v)
+					if !ok || n <= 0 {
+						reason = "must be a positive integer"
+					}
+				case "user_agent":
+					s, ok := v.(string)
+					if !ok || s == "" {
+						reason = "must be a non-empty string"
+					}
+				case "private_ip_policy":
+					s, ok := v.(string)
+					if !ok || !PrivateIPPolicyEnum(s).Valid() {
+						reason = "must be block|allow_all|allow_list"
+					}
+				case "enabled":
+					if _, ok := v.(bool); !ok {
+						reason = "must be a boolean"
+					}
+				}
+				if reason != "" {
+					return &ValidationError{
+						Field:  fmt.Sprintf("fetch.pools_overrides[%d].overrides.%s", i, k),
+						Value:  v,
+						Reason: reason,
+					}
 				}
 			}
 		}
 		return nil
 	},
-	// 31 — duplicate detect on allow/deny/overrides pool ids (warning-grade; see below)
-	// 32 — reserved for future validators
+	// Duplicate detection for allow/deny/overrides pool IDs is warning-only in the spec.
 }
 
 var (
@@ -763,6 +820,26 @@ var allowedOverrideKeys = map[string]bool{
 	"user_agent":        true,
 	"private_ip_policy": true,
 	"enabled":           true,
+}
+
+func asInt(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int32:
+		return int(n), true
+	case int64:
+		return int(n), true
+	case uint:
+		return int(n), true
+	case uint64:
+		return int(n), true
+	case float64:
+		if n == float64(int(n)) {
+			return int(n), true
+		}
+	}
+	return 0, false
 }
 
 func bech32PoolLike(s string) bool {

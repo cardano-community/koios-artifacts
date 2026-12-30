@@ -4,6 +4,8 @@ package fetcher
 
 import (
 	"bytes"
+	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -16,7 +18,9 @@ import (
 // newCfg returns a Config with sensible defaults for filter tests; only the
 // WorkQueue allow/deny lists are set per-test.
 func newCfg() *config.Config {
-	return &config.Config{}
+	return &config.Config{
+		Fetch: config.FetchConfig{Enabled: true},
+	}
 }
 
 // TestApplyFilterListsEmptyLists is the default path: empty allow+deny
@@ -154,7 +158,7 @@ func TestPoolFetcherRetrySnapshot(t *testing.T) {
 		retries:  map[int64]uint{1: 1, 2: 4},
 		mismatch: map[int64]bool{},
 	}
-	snap := pf.RetrySnapshot(60)
+	snap := pf.RetrySnapshot(60, 10)
 	if len(snap) != 2 {
 		t.Fatalf("expected 2 retry entries, got %d", len(snap))
 	}
@@ -186,9 +190,117 @@ func TestPoolFetcherRetrySnapshot(t *testing.T) {
 func TestRetryDelayCap(t *testing.T) {
 	// consecutive_failures=20 (post-increment) → pre-increment read = 19 →
 	// SQL computes pow(2, LEAST(19, 10)) = 1024. So 60 * 1024 ≈ 17 h is the cap.
-	got := retryDelay(60, 20)
+	got := retryDelay(60, 20, 10)
 	want := 60 * time.Second * 1024
 	if got != want {
 		t.Errorf("retryDelay(60, 20) = %v, want clamped at %v", got, want)
+	}
+}
+
+// TestResolvePoolConfigOverrides covers exact/glob matching and last-match-wins.
+func TestResolvePoolConfigOverrides(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Fetch.Enabled = true
+	cfg.Fetch.Poll.PollIntervalSeconds = 300
+	cfg.Fetch.HTTP.TimeoutSeconds = 30
+	cfg.Fetch.HTTP.UserAgent = "global-agent"
+	cfg.Fetch.Validation.MaxBodyBytes = 524288
+	cfg.Fetch.PrivateIPPolicy = "block"
+	cfg.Fetch.PoolsOverrides = []config.PoolOverride{
+		{Match: "pool1exact", Overrides: map[string]any{
+			"max_body_bytes": 1024,
+			"user_agent":     "exact-agent",
+		}},
+		{Match: "pool1exact", Overrides: map[string]any{
+			"timeout_seconds": 60,
+			"enabled":         true,
+		}},
+		{Match: "pool1glob*", Overrides: map[string]any{
+			"enabled": false,
+		}},
+	}
+	got := resolvePoolConfig(cfg, "pool1EXACT")
+	if got.MaxBodyBytes != 1024 || got.UserAgent != "exact-agent" || got.Timeout != 60*time.Second || !got.Enabled {
+		t.Errorf("exact overrides not applied: %+v", got)
+	}
+	// Glob patterns require match_style: glob.
+	if got := resolvePoolConfig(cfg, "pool1globABC"); !got.Enabled {
+		t.Errorf("glob must not match under exact style: %+v", got)
+	}
+	cfg.Fetch.PoolsOverridesMatch = config.MatchGlob
+	if got := resolvePoolConfig(cfg, "pool1globABC"); got.Enabled {
+		t.Errorf("glob override enabled=false not applied: %+v", got)
+	}
+	if got := resolvePoolConfig(cfg, "pool1other"); got.MaxBodyBytes != 524288 || !got.Enabled {
+		t.Errorf("unmatched pool changed: %+v", got)
+	}
+}
+
+// TestApplyFilterListsSkipsDisabledOverride checks enabled:false removes a pool.
+func TestApplyFilterListsSkipsDisabledOverride(t *testing.T) {
+	cfg := newCfg()
+	cfg.Fetch.PoolsOverrides = []config.PoolOverride{
+		{Match: "pool1skip", Overrides: map[string]any{"enabled": false}},
+	}
+	f := &Fetcher{}
+	f.cfg.Store(cfg)
+	got := f.applyFilterLists([]storage.WorkItem{
+		{PoolID: 1, Bech32: "pool1skip"},
+		{PoolID: 2, Bech32: "pool1keep"},
+	})
+	if len(got) != 1 || got[0].Bech32 != "pool1keep" {
+		t.Errorf("disabled override not filtered: %+v", got)
+	}
+}
+
+type pagingFakeStore struct {
+	items      []storage.WorkItem
+	calls      int
+	afterCalls []int64
+}
+
+func (s *pagingFakeStore) DiscoverWorkItems(_ context.Context, batchSize int, _, _ time.Duration, _, _ []string, after int64) ([]storage.WorkItem, error) {
+	s.calls++
+	s.afterCalls = append(s.afterCalls, after)
+	var out []storage.WorkItem
+	for _, it := range s.items {
+		if it.PoolID > after {
+			out = append(out, it)
+			if len(out) == batchSize {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+func (s *pagingFakeStore) UpsertBatch(context.Context, []storage.PoolMetadata) error { return nil }
+func (s *pagingFakeStore) MarkPoolAttempted(context.Context, int64, int64, string, bool, int, int) error {
+	return nil
+}
+
+func TestRunCycleDrainsAllPages(t *testing.T) {
+	store := &pagingFakeStore{items: []storage.WorkItem{
+		{PoolID: 1, Bech32: "pool1a"},
+		{PoolID: 2, Bech32: "pool1b"},
+		{PoolID: 3, Bech32: "pool1c"},
+	}}
+	cfg := &config.Config{}
+	cfg.Fetch.WorkQueue.BatchSize = 2
+	cfg.Fetch.WorkQueue.PoolIDDenyList = []string{"*"}
+	cfg.Fetch.Poll.PollIntervalSeconds = 60
+	cfg.Fetch.Poll.MinPollIntervalSecs = 30
+	cfg.Fetch.Poll.FailedPoolRetrySeconds = 10
+	f := &Fetcher{db: store}
+	f.cfg.Store(cfg)
+	f.log.Store(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.runCycle(context.Background())
+	if store.calls != 2 {
+		t.Fatalf("discovery calls = %d, want 2", store.calls)
+	}
+	if len(store.afterCalls) != 2 || store.afterCalls[0] != 0 || store.afterCalls[1] != 2 {
+		t.Errorf("after IDs = %v, want [0 2]", store.afterCalls)
+	}
+	if f.lastSkip.Load() != 3 {
+		t.Errorf("skipped = %d, want 3", f.lastSkip.Load())
 	}
 }

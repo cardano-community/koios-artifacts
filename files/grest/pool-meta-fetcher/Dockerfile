@@ -1,5 +1,5 @@
 # ---- build stage ----
-FROM golang:1.25-bookworm AS build
+FROM golang:1.26-bookworm AS build
 ARG VERSION=dev
 WORKDIR /src
 
@@ -20,4 +20,4 @@ ENV CNODE_HOME=/opt/cardano/cnode
 EXPOSE 8081
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/pool-meta-fetcher"]
-CMD ["--config", "$CNODE_HOME/priv/pool-meta-fetcher.yaml"]
+CMD ["--config", "/opt/cardano/cnode/priv/pool-meta-fetcher.yaml"]

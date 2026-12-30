@@ -24,11 +24,21 @@ import (
 type WorkItem struct {
 	PoolID         int64
 	PoolUpdateID   int64
+	PMRID          int64
 	URL            string
 	OnChainHash    []byte
 	Bech32         string // public.pool_hash.view; used by per-pool IP-filter exemption
 	LastPolled     *time.Time
 	LastPoolUpdate *int64
+}
+
+// PoolFetchOptions carries per-pool override values resolved by the cycle driver.
+// Zero values mean "use the PoolFetcher defaults".
+type PoolFetchOptions struct {
+	MaxBodyBytes    int
+	Timeout         time.Duration
+	UserAgent       string
+	PrivateIPPolicy string
 }
 
 // Result is the outcome of one fetch attempt.
@@ -54,9 +64,13 @@ func (r *Result) Succeeded() bool { return r.Validated != nil && r.Err == nil }
 type PoolFetcher struct {
 	httpClient  *http.Client
 	cfg         ValidationConfig
-	logger      *slog.Logger
 	ua          string
 	maxAttempts uint // mirrors config.Config.Fetch.Retry.MaxAttempts
+
+	cfgMu          sync.RWMutex
+	logger         *slog.Logger
+	requestTimeout time.Duration
+	extraHeaders   map[string]string
 
 	mu       sync.Mutex
 	retries  map[int64]uint // pool_id -> consecutive failure count
@@ -73,11 +87,51 @@ type ErrorSink interface {
 	InsertFetchError(ctx context.Context, e storage.FetchError, bodyPreviewBytes int) error
 }
 
+// SetLogger replaces the PoolFetcher logger (used on SIGHUP logging reload).
+func (p *PoolFetcher) SetLogger(l *slog.Logger) {
+	if l == nil {
+		l = slog.Default()
+	}
+	p.cfgMu.Lock()
+	p.logger = l.With(slog.String("subsystem", "fetcher.pool"))
+	p.cfgMu.Unlock()
+}
+
+func (p *PoolFetcher) getLogger() *slog.Logger {
+	p.cfgMu.RLock()
+	l := p.logger
+	p.cfgMu.RUnlock()
+	if l == nil {
+		return slog.Default()
+	}
+	return l
+}
+
 // SetUserAgent overrides the default "koios-pool-meta-fetcher/dev" User-Agent.
 func (p *PoolFetcher) SetUserAgent(s string) {
 	if s != "" {
+		p.cfgMu.Lock()
 		p.ua = s
+		p.cfgMu.Unlock()
 	}
+}
+
+// SetTimeout sets the default per-request timeout.
+func (p *PoolFetcher) SetTimeout(d time.Duration) {
+	p.cfgMu.Lock()
+	p.requestTimeout = d
+	p.cfgMu.Unlock()
+}
+
+// SetExtraHeaders sets additional headers attached to every request.
+func (p *PoolFetcher) SetExtraHeaders(h map[string]string) {
+	copyH := make(map[string]string, len(h))
+	for k, v := range h {
+		copyH[k] = v
+	}
+	p.cfgMu.Lock()
+	p.extraHeaders = copyH
+	p.cfgMu.Unlock()
 }
 
 // NewPoolFetcher constructs a fetcher with the given HTTP client, validation
@@ -122,9 +176,9 @@ type RetrySnapshot struct {
 // RetrySnapshot returns a copy of every pool currently above 0 consecutive
 // failures, paired with its next-backoff delay. The base interval comes from
 // `cfg.Fetch.Poll.FailedPoolRetrySeconds` and the curve is
-// `delay = base * 2^attempts`, matching the SQL the daemon writes into
-// `grest.pool_offchain_metadata.next_attempt_at` on each failure.
-func (p *PoolFetcher) RetrySnapshot(baseSeconds int) []RetrySnapshot {
+// `delay = base * 2^(attempts-1)` clamped to maxExponent, matching the SQL
+// the daemon writes into next_attempt_at on each failure.
+func (p *PoolFetcher) RetrySnapshot(baseSeconds, maxExponent int) []RetrySnapshot {
 	if baseSeconds < 1 {
 		baseSeconds = 60
 	}
@@ -142,29 +196,33 @@ func (p *PoolFetcher) RetrySnapshot(baseSeconds int) []RetrySnapshot {
 		out = append(out, RetrySnapshot{
 			PoolID:    id,
 			Attempts:  n,
-			NextDelay: retryDelay(baseSeconds, int(n)),
+			NextDelay: retryDelay(baseSeconds, int(n), maxExponent),
 		})
 	}
 	return out
 }
 
 // retryDelay returns the in-memory mirror of the DB's
-// `base * pow(2, LEAST(consecutive_failures, 10))` next-attempt calculation,
-// where `consecutive_failures` is read pre-increment in the same SQL UPDATE.
-// Equivalent to: `base * 2^min(N-1, 10)` for the post-increment count N.
-// The exponent caps at 10, giving a maximum delay of `base * 1024`
-// (≈ 17 h at the default 60 s base).
-func retryDelay(baseSeconds int, consecutiveFailures int) time.Duration {
+// `base * pow(2, LEAST(consecutive_failures, max_attempts))` next-attempt
+// calculation, where consecutive_failures is read pre-increment in the same
+// SQL UPDATE. Equivalent to base * 2^min(N-1, max_attempts) for post-increment
+// count N. The exponent is internally capped at 20 to avoid overflow.
+func retryDelay(baseSeconds int, consecutiveFailures int, maxExponent int) time.Duration {
 	if baseSeconds < 1 {
 		baseSeconds = 60
 	}
 	if consecutiveFailures < 1 {
 		consecutiveFailures = 1
 	}
-	// Clamp N so that (N-1) <= 10, matching the SQL LEAST(consecutive_failures, 10)
-	// reading the pre-increment value.
-	if consecutiveFailures > 11 {
-		consecutiveFailures = 11
+	if maxExponent < 0 {
+		maxExponent = 0
+	}
+	const maxSafeExponent = 20
+	if maxExponent > maxSafeExponent {
+		maxExponent = maxSafeExponent
+	}
+	if consecutiveFailures-1 > maxExponent {
+		consecutiveFailures = maxExponent + 1
 	}
 	return time.Duration(baseSeconds) * time.Second * time.Duration(1<<uint(consecutiveFailures-1))
 }
@@ -172,22 +230,61 @@ func retryDelay(baseSeconds int, consecutiveFailures int) time.Duration {
 // MaxAttempts returns the configured per-pool retry cap.
 func (p *PoolFetcher) MaxAttempts() uint { return p.maxAttempts }
 
-// ShouldSkip returns true when the pool has been retried cfg.MaxAttempts times
-// without success and should be excluded this cycle.
-func (p *PoolFetcher) ShouldSkip(w WorkItem) bool {
-	return p.RetryCount(w.PoolID) >= p.MaxAttempts()
+// ShouldSkip is retained for compatibility; retries are governed by the DB
+// backoff schedule and are never permanently skipped.
+func (p *PoolFetcher) ShouldSkip(w WorkItem) bool { return false }
+
+// BeginCycle clears per-cycle hash-mismatch dedup state.
+func (p *PoolFetcher) BeginCycle() {
+	p.mu.Lock()
+	p.mismatch = map[int64]bool{}
+	p.mu.Unlock()
 }
 
-// Fetch performs one HTTP GET, applies the validation pipeline, records the
-// outcome, and returns a *Result. Context is honoured for cancellation.
+// Fetch performs one HTTP GET with default options.
+func (p *PoolFetcher) Fetch(ctx context.Context, w WorkItem) *Result {
+	return p.FetchWithOptions(ctx, w, PoolFetchOptions{})
+}
+
+// FetchWithOptions performs one HTTP GET, applies the validation pipeline,
+// records the outcome, and returns a *Result. Context is honoured for cancellation.
 //
 // The HTTP client MUST already be configured with the IP filter (see
 // internal/ipfilter.WrapTransport).
-func (p *PoolFetcher) Fetch(ctx context.Context, w WorkItem) *Result {
+func (p *PoolFetcher) FetchWithOptions(ctx context.Context, w WorkItem, opts PoolFetchOptions) *Result {
 	start := time.Now()
 
-	// Attach per-pool context for IP-filter exemption check.
+	p.cfgMu.RLock()
+	validationCfg := p.cfg
+	ua := p.ua
+	timeout := p.requestTimeout
+	extraHeaders := make(map[string]string, len(p.extraHeaders))
+	for k, v := range p.extraHeaders {
+		extraHeaders[k] = v
+	}
+	p.cfgMu.RUnlock()
+
+	if opts.MaxBodyBytes > 0 {
+		validationCfg.MaxBodyBytes = opts.MaxBodyBytes
+	}
+	if opts.UserAgent != "" {
+		ua = opts.UserAgent
+	}
+	if opts.Timeout > 0 {
+		timeout = opts.Timeout
+	}
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+
 	ctx = context.WithValue(ctx, ipfilter.PoolIDKey{}, w.bech32())
+	if opts.PrivateIPPolicy != "" {
+		if pol, err := ipfilter.PolicyFromString(opts.PrivateIPPolicy); err == nil {
+			ctx = ipfilter.WithPolicyOverride(ctx, pol)
+		}
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, w.URL, nil)
 	if err != nil {
@@ -195,8 +292,14 @@ func (p *PoolFetcher) Fetch(ctx context.Context, w WorkItem) *Result {
 		p.persistError(ctx, w, r, nil, "invalid_url", err.Error())
 		return p.record(w, r)
 	}
-	req.Header.Set("User-Agent", p.UserAgent())
+	if ua == "" {
+		ua = "koios-pool-meta-fetcher/dev"
+	}
+	req.Header.Set("User-Agent", ua)
 	req.Header.Set("Accept", "application/json, application/ld+json, text/plain;q=0.9, */*;q=0.1")
+	for k, v := range extraHeaders {
+		req.Header.Set(k, v)
+	}
 
 	httpResult := &Result{
 		PoolID:       w.PoolID,
@@ -218,7 +321,7 @@ func (p *PoolFetcher) Fetch(ctx context.Context, w WorkItem) *Result {
 	httpResult.ContentType = resp.Header.Get("Content-Type")
 
 	// Read body up to max+1 to detect overflow.
-	maxBytes := p.cfg.MaxBodyBytes
+	maxBytes := validationCfg.MaxBodyBytes
 	limited := io.LimitReader(resp.Body, int64(maxBytes)+1)
 	body, err := io.ReadAll(limited)
 	if err != nil {
@@ -236,7 +339,7 @@ func (p *PoolFetcher) Fetch(ctx context.Context, w WorkItem) *Result {
 		return p.record(w, httpResult)
 	}
 
-	validated, verr := Validate(body, httpResult.ContentType, w.OnChainHash, p.cfg)
+	validated, verr := Validate(body, httpResult.ContentType, w.OnChainHash, validationCfg)
 	if verr != nil {
 		httpResult.Err = verr
 		httpResult.Duration = time.Since(start)
@@ -247,9 +350,13 @@ func (p *PoolFetcher) Fetch(ctx context.Context, w WorkItem) *Result {
 	httpResult.Validated = validated
 	httpResult.Duration = time.Since(start)
 
-	// Informational: log hash mismatch once per cycle. We can do it here.
-	if !validated.HashMatched && p.shouldLogMismatch(w) {
-		p.logger.Info("hash_mismatch",
+	// Informational: log hash mismatch once per cycle when enabled.
+	if validationCfg.Hash.Algorithm != "none" &&
+		validationCfg.Hash.LogMismatches &&
+		len(validated.MetaHash) > 0 &&
+		!validated.HashMatched &&
+		p.shouldLogMismatch(w) {
+		p.getLogger().Info("hash_mismatch",
 			slog.Int64("pool_id", w.PoolID),
 			slog.String("url", w.URL),
 			slog.String("declared_hash", fmt.Sprintf("%x", w.OnChainHash)),
@@ -271,7 +378,7 @@ func (p *PoolFetcher) persistError(ctx context.Context, w WorkItem, r *Result, b
 	}
 	e := storage.FetchError{
 		PoolID:         w.PoolID,
-		PMRID:          w.PoolUpdateID,
+		PMRID:          w.PMRID,
 		MetaURL:        w.URL,
 		HTTPStatusCode: r.HTTPStatusCode,
 		ErrorClass:     class,
@@ -281,10 +388,14 @@ func (p *PoolFetcher) persistError(ctx context.Context, w WorkItem, r *Result, b
 	if e.ErrorMessage == "" && r.Err != nil {
 		e.ErrorMessage = truncate(r.Err.Error(), 1024)
 	}
+	// Persist with a detached context so request timeouts/cancellation do not
+	// prevent recording the failure.
+	dbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	// Best-effort; don't kill the cycle over a write error. 4 KiB preview
 	// is enough to diagnose 99% of "weird JSON / HTML" cases.
-	if err := p.Errors.InsertFetchError(ctx, e, 4096); err != nil {
-		p.logger.Warn("persist_fetch_error_failed",
+	if err := p.Errors.InsertFetchError(dbCtx, e, 4096); err != nil {
+		p.getLogger().Warn("persist_fetch_error_failed",
 			slog.Int64("pool_id", w.PoolID),
 			slog.String("err", err.Error()),
 		)
@@ -298,7 +409,7 @@ func (p *PoolFetcher) persistError(ctx context.Context, w WorkItem, r *Result, b
 func classifyTransport(err error) (string, error) {
 	msg := err.Error()
 	switch {
-	case strings.Contains(msg, "context deadline exceeded"):
+	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "context deadline exceeded"):
 		return "timeout", fmt.Errorf("timeout: %w", err)
 	case strings.Contains(msg, "no such host"):
 		return "dns_failure", fmt.Errorf("dns_failure: %w", err)
@@ -308,7 +419,7 @@ func classifyTransport(err error) (string, error) {
 		return "connection_reset", fmt.Errorf("connection_reset: %w", err)
 	case strings.Contains(msg, "tls: "):
 		return "tls_failure", fmt.Errorf("tls_failure: %w", err)
-	case strings.Contains(msg, "ip_blocked"):
+	case ipfilter.IsIPBlocked(err) || strings.Contains(msg, "ip_blocked"):
 		return "ip_blocked", fmt.Errorf("ip_blocked: %w", err)
 	default:
 		return "transport_other", fmt.Errorf("transport_other: %w", err)
@@ -321,12 +432,12 @@ func classifyValidatorErr(err error) string {
 	}
 	var ve *ValidationError
 	if errors.As(err, &ve) {
-		switch ve.Field {
-		case "size":
+		switch {
+		case ve.Field == "size":
 			return "size_violation"
-		case "content_type":
+		case ve.Field == "content_type":
 			return "content_type_rejected"
-		case "json":
+		case strings.HasPrefix(ve.Field, "json"):
 			return "json_validation"
 		default:
 			return "validator_" + ve.Field
@@ -342,8 +453,8 @@ func truncate(s string, max int) string {
 	return s[:max] + "...[truncated]"
 }
 
-// record centralises retry-counter bookkeeping. On success the counter resets;
-// on failure it increments up to MaxAttempts.
+// record centralises in-memory retry-counter bookkeeping for /debug/pools.
+// Retry scheduling itself is governed by the database backoff state.
 func (p *PoolFetcher) record(w WorkItem, r *Result) *Result {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -356,8 +467,7 @@ func (p *PoolFetcher) record(w WorkItem, r *Result) *Result {
 }
 
 // shouldLogMismatch returns true when a hash_mismatch log should be emitted
-// for the pool. Deduplicated in-memory: at most once per pool until the daemon
-// restarts. This avoids log spam for pools with mismatched hashes.
+// for the pool. Deduplicated per cycle to avoid log spam.
 func (p *PoolFetcher) shouldLogMismatch(w WorkItem) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -370,10 +480,13 @@ func (p *PoolFetcher) shouldLogMismatch(w WorkItem) bool {
 
 // UserAgent returns the configured User-Agent string.
 func (p *PoolFetcher) UserAgent() string {
-	if p.ua == "" {
+	p.cfgMu.RLock()
+	ua := p.ua
+	p.cfgMu.RUnlock()
+	if ua == "" {
 		return "koios-pool-meta-fetcher/dev"
 	}
-	return p.ua
+	return ua
 }
 
 // bech32 returns the pool's bech32 ID for ipfilter context. Surfaced as a

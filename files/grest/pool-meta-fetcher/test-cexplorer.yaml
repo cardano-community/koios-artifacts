@@ -44,9 +44,7 @@ fetch:
   private_ip_allow_list: []
   retry:
     max_attempts: 3
-    backoff_initial_seconds: 5
-    backoff_max_seconds: 60
-    backoff_multiplier_seconds: 5
+    persist_state: false
   pools_overrides: []
 
 database:

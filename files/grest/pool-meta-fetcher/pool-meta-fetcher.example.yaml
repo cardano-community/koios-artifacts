@@ -54,7 +54,7 @@ fetch:
   private_ip_policy: block
   private_ip_allow_list: []
   retry:
-    max_attempts: 10       # in-memory cap; excludes a pool once consecutive_failures >= max_attempts
+    max_attempts: 10       # caps the backoff exponent (pools keep retrying at the capped interval)
     persist_state: false   # v1: retry state lives in the grest.pool_offchain_metadata row
   pools_overrides: []
   pools_overrides_match_style: exact

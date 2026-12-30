@@ -56,7 +56,7 @@ type HashValidationConfig struct {
 type ValidationResult struct {
 	Body        []byte
 	JSON        []byte // json.Marshal of parsed JSON (round-tripped)
-	MetaHash    []byte // 32 bytes for blake2b-256; 32 zero bytes if algorithm is "none"
+	MetaHash    []byte // 32 bytes for blake2b-256; nil if algorithm is "none"
 	HashMatched bool   // informational only; never causes a rejection
 }
 
@@ -144,7 +144,7 @@ func validateContentType(body []byte, contentType string, cfg ValidationConfig) 
 
 // validateJSON enforces structural rules: required fields (top-level),
 // max depth, max string length, max keys per object, max array length, and
-// whether additional fields are allowed (currently unused — informational).
+// optional rejection of additional top-level fields.
 //
 // It is recursive but bounds itself via MaxDepth. It DOES NOT validate that
 // required fields are non-empty by content (per spec — we accept empty
@@ -172,11 +172,23 @@ func validateJSON(body []byte, out *any, cfg JSONValidationConfig) error {
 			Reason: fmt.Sprintf("top-level has %d keys, exceeds max_keys_per_object (%d)", len(m), cfg.MaxKeysPerObject),
 		}
 	}
+	allowed := make(map[string]bool, len(cfg.RequiredFields))
 	for _, req := range cfg.RequiredFields {
+		allowed[req] = true
 		if _, present := m[req]; !present {
 			return &ValidationError{
 				Field:  "json.required_fields",
 				Reason: fmt.Sprintf("missing required field: %s", req),
+			}
+		}
+	}
+	if !cfg.AllowAdditionalFields {
+		for k := range m {
+			if !allowed[k] {
+				return &ValidationError{
+					Field:  "json.additional_fields",
+					Reason: fmt.Sprintf("unexpected top-level field: %s", k),
+				}
 			}
 		}
 	}
@@ -241,12 +253,12 @@ func walkShape(v any, depth int, cfg JSONValidationConfig) error {
 // rejecting on mismatch.
 func validateHash(body, onChainHash []byte, cfg HashValidationConfig) ([]byte, bool) {
 	if cfg.Algorithm == "none" {
-		return make([]byte, 32), false
+		return nil, false
 	}
 	// Default / blake2b-256
 	h, err := blake2b.New256(nil)
 	if err != nil {
-		return make([]byte, 32), false
+		return nil, false
 	}
 	_, _ = h.Write(body)
 	hash := h.Sum(nil)

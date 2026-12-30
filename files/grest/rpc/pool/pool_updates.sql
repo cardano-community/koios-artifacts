@@ -54,7 +54,7 @@ BEGIN
           )) AS relays,
         pmr.url AS meta_url,
         ENCODE(pmr.hash, 'hex') AS meta_hash,
-        ocpd.json,
+        pom.meta_json AS json,
         'registration' AS update_type,
         NULL::word31type AS retiring_epoch
       FROM public.pool_hash AS ph
@@ -69,10 +69,10 @@ BEGIN
           ) AS po ON pu.id = po.pool_update_id
         LEFT JOIN public.pool_relay AS pr ON pu.id = pr.update_id
         LEFT JOIN public.pool_metadata_ref AS pmr ON pu.meta_id = pmr.id
-        LEFT JOIN public.off_chain_pool_data AS ocpd ON pu.meta_id = ocpd.pmr_id
+        LEFT JOIN grest.pool_offchain_metadata AS pom ON pom.pool_id = ph.id AND pom.last_pool_update_id = pu.id
       WHERE _pool_bech32 IS NULL
         OR ph.hash_raw = cardano.bech32_decode_data(_pool_bech32)
-      GROUP BY tx.hash, b.time, ph.hash_raw, ph.hash_raw, pu.active_epoch_no, pu.vrf_key_hash, pu.margin, pu.fixed_cost, pu.pledge, sa.hash_raw, pu.deposit, pu.bls_key, pu.bls_key_pop, pmr.url, pmr.hash, ocpd.json),
+      GROUP BY tx.hash, b.time, ph.hash_raw, ph.hash_raw, pu.active_epoch_no, pu.vrf_key_hash, pu.margin, pu.fixed_cost, pu.pledge, sa.hash_raw, pu.deposit, pu.bls_key, pu.bls_key_pop, pmr.url, pmr.hash, pom.meta_json),
     pool_dereg AS (
         SELECT
           ENCODE(tx.hash::bytea, 'hex') AS tx_hash,

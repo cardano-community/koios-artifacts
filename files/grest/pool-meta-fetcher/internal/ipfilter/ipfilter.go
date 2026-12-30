@@ -5,8 +5,7 @@
 // Three policies are supported (per openspec/specs/pool-meta-fetcher-config/spec.md
 // §fetch-private-ip-policy):
 //
-//   - block        (default): deny all private/loopback/link-local/ULA IPs;
-//     per-pool exemptions via allow_list.
+//   - block        (default): deny all private/loopback/link-local/ULA IPs.
 //   - allow_list:                like block, but pool IDs in allow_list are exempt.
 //   - allow_all:                 permit everything (operator override; logged at startup).
 //
@@ -53,6 +52,14 @@ func PolicyFromString(s string) (Policy, error) {
 // ID so the DialContext can apply per-pool allow_list exemptions.
 type PoolIDKey struct{}
 
+// PolicyOverrideKey is the context key for a per-request policy override.
+type PolicyOverrideKey struct{}
+
+// WithPolicyOverride attaches a per-request policy override to ctx.
+func WithPolicyOverride(ctx context.Context, p Policy) context.Context {
+	return context.WithValue(ctx, PolicyOverrideKey{}, p)
+}
+
 // Filter wraps an http.Transport.DialContext with deny-list enforcement.
 type Filter struct {
 	policy    Policy
@@ -65,9 +72,14 @@ type Filter struct {
 	warnedOnce bool
 }
 
-// New constructs a Filter. allowList is the set of pool bech32 IDs exempt from
-// the deny list when policy is PolicyAllowList.
+// New constructs a Filter with the default 10s connect timeout.
 func New(policy Policy, allowList []string, logger *slog.Logger) *Filter {
+	return NewWithConnectTimeout(policy, allowList, 10*time.Second, logger)
+}
+
+// NewWithConnectTimeout constructs a Filter. allowList is the set of pool bech32
+// IDs exempt from the deny list when policy is PolicyAllowList.
+func NewWithConnectTimeout(policy Policy, allowList []string, connectTimeout time.Duration, logger *slog.Logger) *Filter {
 	set := make(map[string]struct{}, len(allowList))
 	for _, p := range allowList {
 		set[p] = struct{}{}
@@ -75,10 +87,13 @@ func New(policy Policy, allowList []string, logger *slog.Logger) *Filter {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	if connectTimeout <= 0 {
+		connectTimeout = 10 * time.Second
+	}
 	return &Filter{
 		policy:    policy,
 		allowList: set,
-		dialer:    &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second},
+		dialer:    &net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second},
 		resolver:  net.DefaultResolver,
 		logger:    logger.With(slog.String("subsystem", "ipfilter")),
 	}
@@ -118,7 +133,11 @@ func IsIPBlocked(err error) bool {
 // from the request URL), so SNI/Host header continue to work even though we
 // dial the IP directly — eliminating the standard DNS-rebind window.
 func (f *Filter) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	if f.policy == PolicyAllowAll {
+	policy := f.policy
+	if p, ok := ctx.Value(PolicyOverrideKey{}).(Policy); ok {
+		policy = p
+	}
+	if policy == PolicyAllowAll {
 		f.warnAllowAllOnce()
 		return f.dialer.DialContext(ctx, network, addr)
 	}
@@ -136,10 +155,12 @@ func (f *Filter) DialContext(ctx context.Context, network, addr string) (net.Con
 		return nil, &ErrIPBlocked{Host: host, IP: nil}
 	}
 
-	// Per-pool exemption: if the caller's context carries a PoolIDKey value
-	// present in allowList, skip the deny check for this fetch.
-	poolID, _ := ctx.Value(PoolIDKey{}).(string)
-	_, exempt := f.allowList[poolID]
+	// Per-pool exemptions apply only when the effective policy is allow_list.
+	exempt := false
+	if policy == PolicyAllowList {
+		poolID, _ := ctx.Value(PoolIDKey{}).(string)
+		_, exempt = f.allowList[poolID]
+	}
 
 	var chosen net.IP
 	for _, ipa := range ips {
@@ -163,9 +184,6 @@ func (f *Filter) WrapTransport(t *http.Transport) *http.Transport {
 	if t == nil {
 		t = &http.Transport{}
 	}
-	// Don't inherit DefaultTransport's proxy — operators configure proxy_url
-	// explicitly via fetch.http.proxy_url.
-	t.Proxy = nil
 	t.DialContext = f.DialContext
 	return t
 }

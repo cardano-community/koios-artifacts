@@ -1,7 +1,7 @@
 # koios-pool-meta-fetcher
 
 A small, configurable Go daemon that fetches off-chain stake-pool metadata for every
-registered Cardano pool and persists the *current* raw payload into
+registered Cardano pool and persists the *current* parsed payload into
 `grest.pool_offchain_metadata`.
 
 It replaces the Haskell `cardano-smash-server` plus db-sync's
@@ -56,7 +56,7 @@ Bind defaults to `0.0.0.0:8081` (see `pool-meta-fetcher.yaml`).
 
 ## Configuration
 
-Schema and 32-rule validation are documented in
+Schema and 30-rule validation are documented in
 [`../../openspec/specs/pool-meta-fetcher-config/spec.md`](../../openspec/specs/pool-meta-fetcher-config/spec.md).
 A working example is provided at `pool-meta-fetcher.example.yaml` in this directory.
 
@@ -71,9 +71,10 @@ Everything else has safe defaults; production mainnet should override the
 
 ### Schema note (`schema_name`)
 
-The daemon owns a single table `<schema>.pool_offchain_metadata` plus supporting
-objects (indexes, constraints, sequences). All references go through the
-`schema_name` config knob, so you can:
+The daemon owns two tables, `<schema>.pool_offchain_metadata` (current metadata
+and retry state) and `<schema>.pool_offchain_fetch_error` (failure audit log),
+plus supporting objects (indexes, constraints, sequences). All references go
+through the `schema_name` config knob, so you can:
 
 - Run a **second** daemon against the same database with `schema_name:
   gresttmp` for staging or test purposes.
@@ -121,7 +122,7 @@ Each row corresponds to a known db-sync limitation; see the OpenSpec's
 | 512 B body cap hardcoded | `fetch.validation.max_body_bytes` | `524288` (512 KiB) |
 | Content-Type allowlist hardcoded | `fetch.validation.allowed_content_types` | editable list |
 | Long successful-pool cycle + fast transient-failure retry | `fetch.poll.poll_interval_seconds`, `fetch.poll.failed_pool_retry_seconds`, `fetch.poll.min_poll_interval_seconds` | `432000` (5d), `60`, `60` |
-| Haskell-hardcoded backoff | `fetch.retry.{backoff_initial,backoff_max,backoff_multiplier}_seconds` | `30`, `86400`, `60` |
+| Failed-pool backoff | `fetch.poll.failed_pool_retry_seconds` (base for per-row `next_attempt_at = now() + base * 2^n`, exponent capped at 10) | `60` |
 | No HTTP timeout | `fetch.http.{timeout,connect_timeout}_seconds` | `30`, `10` |
 | Fixed user-agent | `fetch.http.user_agent` | `koios-pool-meta-fetcher/<ver>` |
 | Single-threaded fetcher | `fetch.work_queue.concurrency` | `16` |
@@ -130,29 +131,34 @@ Each row corresponds to a known db-sync limitation; see the OpenSpec's
 | No per-pool override | `fetch.pools_overrides` (exact or glob match) | `[]` |
 | Requires db-sync restart to toggle | `fetch.enabled` + SIGHUP reload | live-reloadable |
 
+`fetch.retry.max_attempts` caps the exponential backoff exponent; failed pools
+continue retrying at the capped interval rather than being permanently skipped.
+
 ## Migrations
 
-Migrations are normal SQL files under `../rpc/` (the same files that the Koios
-PostgREST instance runs). The daemon invokes `golang-migrate` against the same
-source on startup. Override via `KOIOS_MIGRATIONS_DIR=/path/to/dir`.
+Migrations live in `internal/storage/migrations/` and are embedded in the
+binary; the daemon applies them with `golang-migrate` on startup, substituting
+`{schema}` for the configured `schema_name`. Override the source directory via
+`KOIOS_MIGRATIONS_DIR=/path/to/dir`.
 
-The hard ceiling on the `meta_bytes` column's CHECK constraint is enforced at the
-DB level; the daemon `ALTER`s the constraint at startup if
-`fetch.validation.max_body_bytes` differs from the DB default (5242880 bytes).
+The SQL files under `../rpc/00_cached_tables/` mirror the same schema for fresh
+installs via the Koios SQL scripts. The table stores only `meta_json` and the
+32-byte `meta_hash`, never the raw response bytes; `fetch.validation.max_body_bytes`
+is enforced at fetch time before parsing.
 
 ## Disable db-sync's own fetcher
 
 `cardano-db-sync` 13.7.x has its own off-chain pool metadata fetcher, gated by
-`insert_options.offchain_pool_data`. To avoid double-fetching, set:
+`insert_options.offchain_pool_data`. Set it to disable (the upstream default
+since 13.7.0.1):
 
 ```yaml
 insert_options:
   offchain_pool_data: disable
 ```
 
-`public.off_chain_pool_data` keeps getting written by db-sync for backwards
-compatibility with `grest.pool_updates` (historical queries) — leave it on, or
-backfill it once and disable afterwards.
+Koios RPCs read off-chain metadata solely from the tool's tables; db-sync's
+off-chain pool tables are not required or referenced.
 
 ## Tests
 
@@ -162,9 +168,9 @@ make test-race     # -race detector
 make lint          # golangci-lint (install separately)
 ```
 
-Integration tests live in `../tests/` (PostgREST + Schemathesis). The Go daemon
-itself is a thin process; its correctness is best validated against a fixture
-cardano-db-sync instance running on top of PostgreSQL.
+Integration tests live in `../tests/` (PostgREST + Schemathesis) and in this
+module (Postgres + `httptest`, enabled when `KOIOS_PG_TEST_DSN` is set).
+See `README.md` above for configuration and `../rpc/00_cached_tables/` for audit-table retention guidance.
 
 ## License
 
