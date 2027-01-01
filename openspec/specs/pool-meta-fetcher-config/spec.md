@@ -16,14 +16,17 @@ by its constraints and want operators to have full control.
 ### Requirement: file-format
 
 The daemon SHALL accept the config path via `--config PATH` (default
-`$CNODE_HOME/priv/pool-meta-fetcher.yaml`). The file SHALL be YAML 1.2, parsed strictly
-(`yaml.v3:UnmarshalStrict`). Unknown top-level keys SHALL be rejected at startup with a
-clear error pointing at the offending line.
+`$CNODE_HOME/priv/pool-meta-fetcher.yaml` when `CNODE_HOME` is set, otherwise
+`/etc/koios/pool-meta-fetcher.yaml`). The file SHALL be YAML 1.2, parsed strictly
+(`yaml.v3` decoder with `KnownFields(true)`). Unknown keys SHALL be rejected at startup
+with a clear error pointing at the offending field.
+
+The daemon also accepts `--migrate-only`, which applies pending schema migrations and exits.
 
 #### Scenario: unknown key
 - **WHEN** the config contains `fetch.totally_made_up_knob: 42`
-- **THEN** the daemon logs `level=error event=config_validation_failed
-  reason="unknown field" path=fetch.totally_made_up_knob` and exits with code 2
+- **THEN** the daemon logs `level=error event=config_load_failed` with the parse error and
+  exits with code 2
 
 ### Requirement: required-top-level-keys
 
@@ -34,7 +37,10 @@ The following top-level keys SHALL be required (no defaults — must be set expl
 | `database_url` | string | PostgreSQL connection string (URL or libpq form). Used by both `pgxpool` and `golang-migrate`. |
 | `network_name` | enum | One of `mainnet`, `preprod`, `preview`, `dijkstra`. Used only for logging context. |
 
-A config missing either SHALL cause the daemon to exit with code 2 within 1 second.
+`schema_name` is optional and defaults to `grest`; when set it must be a valid SQL identifier
+(`^[A-Za-z_][A-Za-z0-9_]*$`, max 63 chars) and scopes all table references and migrations.
+
+A config missing either required key SHALL cause the daemon to exit with code 2 within 1 second.
 
 ### Requirement: top-level-structure
 
@@ -43,6 +49,7 @@ The full top-level structure SHALL be:
 ```yaml
 database_url:                # required
 network_name:                # required, enum
+schema_name:                 # optional, default grest (SQL identifier)
 
 fetch:
   enabled:                  # bool
@@ -76,15 +83,17 @@ logging:                    # level + format
 |---|---|---|---|
 | `fetch.enabled` | bool | `true` | P15 |
 
-When `false`, the daemon exits with code 0 immediately after config load (skipping DB
-connect, poll loop, etc). This is the "stop fetching" knob — distinct from `kill -STOP` at
-the OS level because it also stops the DB poll query.
+When `false`, the daemon skips DB connection, migrations and the poll loop, but still
+starts the health server and waits for SIGINT/SIGTERM. It logs
+`event=fetch_disabled_by_config`. This is the "stop fetching" knob — distinct from
+`kill -STOP` at the OS level because it also stops the DB poll query. It is not
+hot-reloadable (`fetch.enabled` changes require a restart).
 
 #### Scenario: soft disable
 - **WHEN** the operator sets `fetch.enabled: false` and restarts the daemon
-- **THEN** the daemon logs `event=disabled reason=fetch.enabled=false`, does NOT connect
-  to the DB, and exits 0 after `health.listen_port` is bound (so `/healthz` keeps
-  reporting OK while fetching is off)
+- **THEN** the daemon logs `event=fetch_disabled_by_config`, does NOT connect to the DB,
+  serves `/healthz` (200) and `/readyz` (`{"status":"ready_no_db"}`), and waits to be
+  stopped by SIGINT/SIGTERM
 
 ### Requirement: fetch-poll
 
@@ -113,14 +122,17 @@ the OS level because it also stops the DB poll query.
 | `fetch.work_queue.batch_size` | int | `100` | P7 | DB query batch size |
 | `fetch.work_queue.max_inflight` | int | `200` | P22 | Hard cap on bounded channel — never exceeds this even with backlog |
 | `fetch.work_queue.write_batch_size` | int | `50` | P23 | UPSERT batch size per cycle |
-| `fetch.work_queue.pool_id_allow_list` | []string | `[]` | P13 | Pool bech32s only — empty means "all pools eligible" |
-| `fetch.work_queue.pool_id_deny_list` | []string | `[]` | P13 | Excluded pools — applied after allow_list |
-| `fetch.work_queue.expose_debug_endpoint` | bool | `false` | P24 | If true, register `/debug/pools` |
+| `fetch.work_queue.pool_id_allow_list` | []string | `[]` | P13 | Pool bech32 IDs (glob patterns also accepted) — empty means "all pools eligible" |
+| `fetch.work_queue.pool_id_deny_list` | []string | `[]` | P13 | Excluded pools (bech32 IDs or globs) — applied after allow_list |
+| `fetch.work_queue.expose_debug_endpoint` | bool | `false` | P24 | If true, `/debug/pools` returns the cycle snapshot instead of 404 |
+
+Lists are applied in Go after the discovery query (case-insensitive, exact match unless the
+entry contains `*`, `?` or `[`). Deny entries win over allow entries.
 
 #### Scenario: excluded pool
 - **WHEN** `pool_id_deny_list: ["pool1abc...bech32", "pool1def...bech32"]`
-- **THEN** the work-queue query filters these out and the daemon never requests them,
-  logging them once at startup at `level=info event=pools_excluded count=2`
+- **THEN** the daemon filters these out before fetching and never requests them,
+  logging `level=info event=pools_excluded count=2` once at startup/reload
 
 #### Scenario: oversized deny_list
 - **WHEN** `pool_id_deny_list` has > 100 entries
@@ -140,7 +152,7 @@ the OS level because it also stops the DB poll query.
 | `fetch.http.timeout_seconds` | int | `30` | P5 | Total per-request timeout |
 | `fetch.http.connect_timeout_seconds` | int | `10` | P5 | TCP+TLS handshake only |
 | `fetch.http.max_redirects` | int | `3` | (related) | Cap on 3xx hops |
-| `fetch.http.user_agent` | string | `koios-pool-meta-fetcher/<version>` | P6 | Sent in `User-Agent` header |
+| `fetch.http.user_agent` | string | `koios-pool-meta-fetcher/dev` | P6 | Sent in `User-Agent` header (production configs usually override it) |
 | `fetch.http.skip_tls_verify` | bool | `false` | (related) | If true, TLS verification is disabled (use only for testing). |
 | `fetch.http.tls_min_version` | string | `"1.2"` | (related) | One of `1.2`, `1.3` |
 | `fetch.http.http2` | bool | `true` | (related) | Enable HTTP/2 |
@@ -157,7 +169,7 @@ the OS level because it also stops the DB poll query.
 | Field | Type | Default | Painpoint | Notes |
 |---|---|---|---|---|
 | `fetch.validation.min_body_bytes` | int | `16` | P10 | Below this, body considered empty / suspicious |
-| `fetch.validation.max_body_bytes` | int | `524288` | P1 | Hard ceiling (512 KiB) — also enforced by DB CHECK |
+| `fetch.validation.max_body_bytes` | int | `524288` | P1 | Default ceiling (512 KiB); configurable up to the 5 MiB validation hard ceiling (`5242880`), enforced at fetch time |
 | `fetch.validation.allowed_content_types` | []string | `["application/json", "application/ld+json", "text/plain", "application/octet-stream", "binary/octet-stream", "application/binary"]` | P2 | Content-Type allowlist (case-insensitive) |
 | `fetch.validation.allow_text_html_with_brace` | bool | `true` | P2 | If true and content-type is `text/html` AND body starts with `{`, accept (legacy SPO workaround) |
 | `fetch.validation.follow_cross_host_redirects` | bool | `false` | (related) | If false, 3xx to a different host aborts the request |
@@ -181,12 +193,15 @@ the OS level because it also stops the DB poll query.
 
 | Field | Type | Default | Painpoint | Notes |
 |---|---|---|---|---|
-| `fetch.validation.json.required_fields` | []string | `["name", "description", "ticker", "homepage"]` | P11 | Top-level fields that must be present and non-empty (CIP-6 minimum) |
+| `fetch.validation.json.required_fields` | []string | `["name", "description", "ticker", "homepage"]` | P11 | Top-level fields that must be present (CIP-6 minimum; presence is checked, empty strings are accepted) |
 | `fetch.validation.json.max_depth` | int | `8` | P11 | JSON nesting depth cap |
 | `fetch.validation.json.max_string_length` | int | `8192` | P11 | Per-field string length cap |
 | `fetch.validation.json.max_keys_per_object` | int | `128` | P11 | Per-object key count cap |
 | `fetch.validation.json.max_array_length` | int | `256` | P11 | Per-array length cap |
 | `fetch.validation.json.allow_additional_fields` | bool | `true` | P11 | If false, top-level fields not listed in `required_fields` are rejected |
+
+`max_depth` counts the top-level object as depth 1; `max_keys_per_object` and
+`max_array_length` apply at every depth; `max_string_length` applies to every string value.
 
 #### Scenario: CIP-6 minimum check
 - **WHEN** a pool's JSON is `{ "name": "StakeCo", "ticker": "STAKE" }`
@@ -213,22 +228,22 @@ want. See `design.md` §2.
 
 #### Scenario: user disables hash computation
 - **WHEN** `hash.algorithm: "none"`
-- **THEN** the daemon does not compute Blake2b-256 (saves ~1 µs/pool). The `meta_hash`
-  column is filled with 32 zero bytes. `log_mismatches` is implicitly false.
+- **THEN** the daemon does not compute Blake2b-256 and stores NULL in the `meta_hash`
+  column. `log_mismatches` is effectively false (no hash to compare).
 
 #### Scenario: hash mismatch (informational only)
 - **WHEN** a pool's JSON hashes to Z but `pool_metadata_ref.hash` is Y and
   `log_mismatches: true`
-- **THEN** the row IS upserted (with `meta_hash = Z`); `event=hash_mismatch
-  declared=Y actual=Z level=info` is logged ONCE per cycle (deduplicated per pool to
-  avoid log spam)
+- **THEN** the row IS upserted (with `meta_hash = Z`); `event=hash_mismatch` with
+  `declared_hash`, `actual_hash`, `pool_id` and `url` is logged at info level ONCE per
+  cycle (deduplicated per pool to avoid log spam)
 
 ### Requirement: fetch-private-ip-policy
 
 | Field | Type | Default | Painpoint | Notes |
 |---|---|---|---|---|
 | `fetch.private_ip_policy` | enum | `"block"` | P9 | One of `block`, `allow_all`, `allow_list` |
-| `fetch.private_ip_allow_list` | []string (pool bech32) | `[]` | P9 | Pools allowed to hit private IPs (only honored when policy is `allow_list`) |
+| `fetch.private_ip_allow_list` | []string (pool bech32) | `[]` | P9 | Pools allowed to hit private IPs (only honored when policy is `allow_list`; matched by exact pool bech32 at request time) |
 
 #### Scenario: SSRF to metadata service blocked
 - **WHEN** a pool's URL resolves to `169.254.169.254` (AWS metadata service)
@@ -242,17 +257,16 @@ want. See `design.md` §2.
   still get blocked
 
 #### Scenario: allow_all override
-- **WHEN** `private_ip_policy: allow_all` (operator chose this for dev)
-- **THEN** the daemon logs ONCE at startup `level=warn event=private_ip_policy_allow_all
-  reason="explicit operator choice — production deployments must use 'block'"`
-  and allows all RFC1918 traffic
+- **WHEN** `private_ip_policy: allow_all` (operator chose this for dev) and the first request dials
+- **THEN** the daemon logs a warning once (`event=private_ip_policy_allow_all`) saying
+  production deployments must use `block`, and allows all addresses
 
 ### Requirement: fetch-retry
 
 | Field | Type | Default | Painpoint | Notes |
 |---|---|---|---|---|
 | `fetch.retry.max_attempts` | int | `10` | (design §9) | Caps the exponential-backoff exponent (`base * 2^min(consecutive_failures, max_attempts)`); pools continue retrying at the capped interval. |
-| `fetch.retry.persist_state` | bool | `false` | P17 | Reserved for v2 (would persist retry counters to `grest.pool_offchain_retry_state`). Currently has no effect. |
+| `fetch.retry.persist_state` | bool | `false` | P17 | Reserved/no-op in v1. Retry counters are already persisted on the `grest.pool_offchain_metadata` row (`consecutive_failures`, `next_attempt_at`). |
 
 The backoff curve for failed pools is driven by **`fetch.poll.failed_pool_retry_seconds`**
 (the base) and the row-level `consecutive_failures` counter. After each failure the
@@ -293,12 +307,14 @@ Each record:
     enabled: true                 # override global fetch.enabled
 ```
 
-`match` matches against the pool bech32 ID. Default matching is exact string; if
-`fetch.pools_overrides_match_style: glob` is set at the top level, glob patterns
-(`pool1abc*`, `pool1?bc*`) are honored.
+`match` matches against the pool bech32 ID case-insensitively. Default matching is exact
+string; if `fetch.pools_overrides_match_style: glob` is set at the top level, glob patterns
+(`pool1abc*`, `pool1?bc*`) are honored via `path.Match`. If several override records match a
+pool, later records win over earlier ones.
 
-Override keys SHALL be a strict subset of the global fetch keys; unknown override keys
-are rejected at startup.
+Override keys SHALL be a strict subset of the supported per-pool keys
+(`max_body_bytes`, `timeout_seconds`, `user_agent`, `private_ip_policy`, `enabled`);
+unknown override keys are rejected at startup.
 
 #### Scenario: exact-match override
 - **WHEN** `pools_overrides: [{match: "pool1abc...", overrides: {max_body_bytes: 1048576}}]`
@@ -403,6 +419,7 @@ following fields SHALL be hot-reloadable:
 - `fetch.poll.failed_pool_retry_seconds`
 - `fetch.work_queue.concurrency` (next tick uses new value)
 - `fetch.work_queue.batch_size`
+- `fetch.work_queue.max_inflight`
 - `fetch.work_queue.write_batch_size`
 - `fetch.work_queue.expose_debug_endpoint`
 - `fetch.work_queue.pool_id_allow_list`, `pool_id_deny_list`
@@ -428,8 +445,12 @@ changed=["poll_interval_seconds: 300 → 600", ...]`.
 #### Scenario: SIGHUP with non-reloadable change
 - **WHEN** the operator changes `database_url` and sends SIGHUP
 - **THEN** the daemon logs `level=warn event=config_reload_skipped
-  reason=non_reloadable_field field=database_url old=... new=...` and continues with the
-  old value
+  reason=non_reloadable_field field=database_url` and continues with the old value
+
+#### Scenario: SIGHUP with invalid config
+- **WHEN** the config file is modified to an invalid value and SIGHUP is sent
+- **THEN** the daemon logs `level=warn event=reload_failed` and keeps running with the
+  previous configuration
 
 ## Examples
 

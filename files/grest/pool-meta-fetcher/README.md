@@ -168,9 +168,11 @@ make test-race     # -race detector
 make lint          # golangci-lint (install separately)
 ```
 
-Integration tests live in `../tests/` (PostgREST + Schemathesis) and in this
-module (Postgres + `httptest`, enabled when `KOIOS_PG_TEST_DSN` is set).
-See `README.md` above for configuration and `../rpc/00_cached_tables/` for audit-table retention guidance.
+Integration tests live in `../../../tests/` and `../../../api-tests/` (PostgREST +
+Schemathesis / Preview runner) and in this module (Postgres + `httptest`, enabled when
+`KOIOS_PG_TEST_DSN` is set).
+See `../../../README.md` for the repository layout and `../../../files/grest/cron/jobs/pool-offchain-fetch-error-prune.sh`
+for audit-table retention guidance.
 
 ## License
 

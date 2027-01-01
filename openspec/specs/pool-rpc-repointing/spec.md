@@ -17,8 +17,10 @@ This is the final capability in the rollout chain. See `design.md` §14 for orde
 
 The function `grest.pool_info(_pool_bech32_ids text[])` SHALL source its `meta_json`
 output column by LEFT JOINing `grest.pool_offchain_metadata AS pom ON pom.pool_id =
-pic.pool_hash_id`. The existing join to `public.off_chain_pool_data AS ocpd ON
-api.meta_id = ocpd.pmr_id` SHALL be removed.
+api.pool_hash_id` (where `api` is the `_all_pool_info` CTE over `grest.pool_info_cache`).
+The existing join to `public.off_chain_pool_data` SHALL be removed. A single-value
+overload `grest.pool_info(_pool_bech32 text)` delegates to the array form and returns the
+same columns and shape.
 
 `meta_url` and `meta_hash` SHALL continue to be sourced from `public.pool_metadata_ref`
 JOINed via `public.pool_update` (i.e. reflecting the **on-chain declared** URL/hash,
@@ -63,12 +65,12 @@ removal of the `public.off_chain_pool_data` JOIN.
 
 The function `grest.pool_metadata(_pool_bech32_ids text[] DEFAULT NULL)` SHALL source
 its `meta_json` output column by LEFT JOINing `grest.pool_offchain_metadata AS pom ON
-pom.pool_id = ph.id` instead of `public.off_chain_pool_data AS ocpd ON ocpd.pool_id =
-ph.id`.
+pom.pool_id = ph.id` instead of `public.off_chain_pool_data`.
 
 `meta_url` and `meta_hash` SHALL continue to be sourced from `public.pool_metadata_ref`
-JOINed via `public.pool_update` (UNCHANGED). The DISTINCT ON / ORDER BY clauses SHALL
-be preserved. No new columns SHALL be added.
+for the pool's latest `pool_update` (UNCHANGED). The DISTINCT ON / ORDER BY clauses SHALL
+be preserved. No new columns SHALL be added. A single-value overload
+`grest.pool_metadata(_pool_bech32 text)` delegates to the array form with the same shape.
 
 #### Scenario: parity with old shape
 - **WHEN** `_pool_bech32_ids` is non-NULL
@@ -95,9 +97,9 @@ be preserved. No new columns SHALL be added.
 
 ### Requirement: removal-of-public-off-chain-pool-data-joins
 
-After this capability rolls out and a single full poll cycle has elapsed (~10 minutes),
-no `grest.*` RPC used for **current-state** queries SHALL reference
-`public.off_chain_pool_data` in its JOINs. The following files SHALL be updated:
+After this capability rolls out and the daemon's initial cycle has populated
+`grest.pool_offchain_metadata`, no `grest.*` RPC used for **current-state** queries SHALL
+reference `public.off_chain_pool_data` in its JOINs. The following files SHALL be updated:
 
 - `files/grest/rpc/pool/pool_info.sql`
 - `files/grest/rpc/pool/pool_list.sql`
