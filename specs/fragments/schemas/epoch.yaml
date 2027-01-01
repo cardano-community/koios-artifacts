@@ -433,103 +433,103 @@
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: time in milliseconds for an endorser block announcement to spread. Null before Dijkstra
+          description: "Leios: time in milliseconds for an endorser block announcement to spread. Null before Dijkstra"
           example: 1000
         leios_vote_period_length:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: time in milliseconds for the committee to vote on an endorser block. Null before Dijkstra
+          description: "Leios: time in milliseconds for the committee to vote on an endorser block. Null before Dijkstra"
           example: 4000
         leios_diffusion_period_length:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: time in milliseconds after voting for a certified endorser block to become widely available. Null before Dijkstra
+          description: "Leios: time in milliseconds after voting for a certified endorser block to become widely available. Null before Dijkstra"
           example: 7000
         leios_committee_size:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: number of pools, by stake, seated on the voting committee each epoch. Null before Dijkstra
+          description: "Leios: number of pools, by stake, seated on the voting committee each epoch. Null before Dijkstra"
           example: 900
         leios_quorum_stake_threshold:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: share of active stake a certificate must represent. Null before Dijkstra
+          description: "Leios: share of active stake a certificate must represent. Null before Dijkstra"
           example: 0.75
         leios_max_eb_references_size:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: maximum size in bytes of an endorser block's transaction references. Null before Dijkstra
+          description: "Leios: maximum size in bytes of an endorser block's transaction references. Null before Dijkstra"
           example: 40000
         leios_max_eb_txs_size:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: maximum total size in bytes of the transactions an endorser block endorses. Null before Dijkstra
+          description: "Leios: maximum total size in bytes of the transactions an endorser block endorses. Null before Dijkstra"
           example: 260000
         leios_max_eb_ex_mem:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: memory half of the execution unit limit for an endorser block. Null before Dijkstra
+          description: "Leios: memory half of the execution unit limit for an endorser block. Null before Dijkstra"
           example: 720000000
         leios_max_eb_ex_steps:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: steps half of the execution unit limit for an endorser block. Null before Dijkstra
+          description: "Leios: steps half of the execution unit limit for an endorser block. Null before Dijkstra"
           example: 200000000000
         leios_max_ref_script_size_per_eb:
           anyOf:
             - type: number
             - type: "null"
-          description: Leios: maximum total size in bytes of reference scripts in an endorser block. Null before Dijkstra
+          description: "Leios: maximum total size in bytes of reference scripts in an endorser block. Null before Dijkstra"
           example: 1048576
         peras_min_candidate_block_age:
           anyOf:
             - type: number
             - type: "null"
-          description: Peras: minimum age in slots of a block that can be voted on. Null before Dijkstra
+          description: "Peras: minimum age in slots of a block that can be voted on. Null before Dijkstra"
           example: 90
         peras_healing_factor:
           anyOf:
             - type: number
             - type: "null"
-          description: Peras: healing factor. Null before Dijkstra
+          description: "Peras: healing factor. Null before Dijkstra"
           example: 0.5
         peras_cert_boost:
           anyOf:
             - type: number
             - type: "null"
-          description: Peras: chain weight boost a certificate gives. Null before Dijkstra
+          description: "Peras: chain weight boost a certificate gives. Null before Dijkstra"
           example: 15
         peras_target_committee_size:
           anyOf:
             - type: number
             - type: "null"
-          description: Peras: target number of seats on the voting committee. Null before Dijkstra
+          description: "Peras: target number of seats on the voting committee. Null before Dijkstra"
           example: 800
         peras_bootstrap_round:
           anyOf:
             - type: number
             - type: "null"
-          description: Peras: round from which Peras is active. Null means not set. Null before Dijkstra
+          description: "Peras: round from which Peras is active. Null means not set. Null before Dijkstra"
           example: 0
         peras_quorum_threshold_safety_margin:
           anyOf:
             - type: number
             - type: "null"
-          description: Peras: safety margin added to the quorum threshold. Null before Dijkstra
+          description: "Peras: safety margin added to the quorum threshold. Null before Dijkstra"
           example: 0.05
-        ref_inputs_cost_per_multi_asset_policy:
+        ref_inputs_cost_per_multi_asset_byte:
           anyOf:
             - type: number
             - type: "null"
-          description: Fee in lovelace per multi-asset policy in reference inputs. Defined in the ledger but not yet charged. Null before Dijkstra
+          description: Fee in lovelace per byte of multi-asset overhead in reference inputs. Null before Dijkstra
           example: 0
         ref_inputs_cost_per_datum_byte:
           anyOf:

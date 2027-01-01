@@ -77,7 +77,7 @@ RETURNS TABLE (
   peras_target_committee_size word64type,
   peras_bootstrap_round word64type,
   peras_quorum_threshold_safety_margin double precision,
-  ref_inputs_cost_per_multi_asset_policy numeric,
+  ref_inputs_cost_per_multi_asset_byte numeric,
   ref_inputs_cost_per_datum_byte numeric
 )
 LANGUAGE plpgsql
@@ -163,7 +163,7 @@ BEGIN
       ep.peras_target_committee_size,
       ep.peras_bootstrap_round,
       ep.peras_quorum_threshold_safety_margin,
-      ep.ref_inputs_cost_per_multi_asset_policy::numeric,
+      ep.ref_inputs_cost_per_multi_asset_byte::numeric,
       ep.ref_inputs_cost_per_datum_byte::numeric
     FROM public.epoch_param AS ep
     LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text

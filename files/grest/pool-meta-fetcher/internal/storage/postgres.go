@@ -434,9 +434,8 @@ func RunMigrations(ctx context.Context, dbURL, schema string) error {
 	}
 
 	// Bootstrap: ensure the schema exists BEFORE constructing the migrator.
-	// Without this, golang-migrate's CREATE TABLE schema_migrations fails
-	// because the target schema does not yet exist (the schema is normally
-	// created by migration 0001). The CREATE is idempotent.
+	// Without this, golang-migrate's CREATE TABLE schema_migrations fails if
+	// the target schema does not exist yet.
 	if err := ensureSchema(ctx, dbURL, schema); err != nil {
 		return fmt.Errorf("ensure schema: %w", err)
 	}
@@ -483,8 +482,8 @@ func RunMigrations(ctx context.Context, dbURL, schema string) error {
 	return nil
 }
 
-// ensureSchema creates the configured schema if it doesn't exist. Safe to
-// call repeatedly (uses IF NOT EXISTS).
+// ensureSchema creates the configured schema only when it is missing, so an
+// existing schema can be used without CREATE privilege on the database.
 func ensureSchema(ctx context.Context, dbURL, schema string) error {
 	cfg, err := pgxpool.ParseConfig(dbURL)
 	if err != nil {
@@ -495,8 +494,15 @@ func ensureSchema(ctx context.Context, dbURL, schema string) error {
 		return err
 	}
 	defer pool.Close()
-	sql := fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %s;`,
-		pgx.Identifier{schema}.Sanitize())
+	var exists bool
+	if err := pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)`, schema).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	sql := fmt.Sprintf(`CREATE SCHEMA %s;`, pgx.Identifier{schema}.Sanitize())
 	_, err = pool.Exec(ctx, sql)
 	return err
 }
