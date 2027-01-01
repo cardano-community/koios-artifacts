@@ -57,4 +57,19 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.address_txs IS 'Get the transaction hash list of a Cardano address array, optionally filtering after specified block height (inclusive).'; -- noqa: LT01
+COMMENT ON FUNCTION grest.address_txs(text[], integer) IS 'Get the transaction hash list of a Cardano address array, optionally filtering after specified block height (inclusive).'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.address_txs(
+  _address text,
+  _after_block_height integer DEFAULT 0
+)
+RETURNS TABLE (
+  tx_hash text,
+  epoch_no word31type,
+  block_height word31type,
+  block_time integer
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.address_txs(ARRAY[_address], _after_block_height);
+$$;

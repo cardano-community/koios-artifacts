@@ -14,6 +14,22 @@
       description: List of brief info for all pools
       operationId: pool_list
 /pool_info: #RPC
+    get:
+      tags:
+        - Pool
+      parameters:
+        - $ref: "#/components/parameters/_pool_bech32"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/pool_info"
+        #!macro:koios_errors!#
+      summary: Pool Information (Single)
+      description: Get current pool status and details for a given pool ID
+      operationId: pool_info_single
     post:
       tags:
         - Pool
@@ -121,6 +137,22 @@
         (or _epoch_no if provided)
       operationId: pool_blocks
 /pool_owner_history: #RPC
+    get:
+      tags:
+        - Pool
+      parameters:
+        - $ref: "#/components/parameters/_pool_bech32"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/pool_owner_history"
+        #!macro:koios_errors!#
+      summary: Pool Owner History (Single)
+      description: Get information about a pool owner's historical stake and their promised pledge to the pool
+      operationId: pool_owner_history_single
     post:
       tags:
         - Pool
@@ -301,6 +333,22 @@
       description: List of all registered pool and their groups across sources from [pool_groups](https://github.com/cardano-community/pool_groups) repository. This is only relevant for mainnet
       operationId: pool_groups
 /pool_metadata: #RPC
+    get:
+      tags:
+        - Pool
+      parameters:
+        - $ref: "#/components/parameters/_pool_bech32"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/pool_metadata"
+        #!macro:koios_errors!#
+      summary: Pool Metadata (Single)
+      description: Get metadata (on & off-chain) for a given pool
+      operationId: pool_metadata_single
     post:
       tags:
         - Pool

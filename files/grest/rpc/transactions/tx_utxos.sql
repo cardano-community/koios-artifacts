@@ -146,4 +146,17 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.tx_utxos IS 'Get UTxO set (inputs/outputs) of transactions.'; -- noqa: LT01
+COMMENT ON FUNCTION grest.tx_utxos(text[]) IS 'Get UTxO set (inputs/outputs) of transactions.'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.tx_utxos(
+  _tx_hash text
+)
+RETURNS TABLE (
+  tx_hash text,
+  inputs jsonb,
+  outputs jsonb
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.tx_utxos(ARRAY[_tx_hash]);
+$$;

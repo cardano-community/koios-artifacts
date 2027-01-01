@@ -183,4 +183,43 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.pool_info IS 'Current pool status and details for a specified list of pool ids'; --noqa: LT01
+COMMENT ON FUNCTION grest.pool_info(text[]) IS 'Current pool status and details for a specified list of pool ids'; --noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.pool_info(
+  _pool_bech32 text
+)
+RETURNS TABLE (
+  pool_id_bech32 varchar,
+  pool_id_hex text,
+  active_epoch_no bigint,
+  vrf_key_hash text,
+  margin double precision,
+  fixed_cost numeric,
+  pledge numeric,
+  deposit numeric,
+  bls_key text,
+  bls_key_pop text,
+  reward_addr varchar,
+  reward_addr_delegated_drep text,
+  owners varchar [],
+  relays jsonb [],
+  meta_url varchar,
+  meta_hash text,
+  meta_json jsonb,
+  pool_status text,
+  retiring_epoch word31type,
+  op_cert text,
+  op_cert_counter word63type,
+  active_stake numeric,
+  sigma numeric,
+  block_count numeric,
+  live_pledge numeric,
+  live_stake numeric,
+  live_delegators bigint,
+  live_saturation numeric,
+  voting_power numeric
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.pool_info(ARRAY[_pool_bech32]);
+$$;

@@ -1,4 +1,20 @@
 /script_info: #RPC
+    get:
+      tags:
+        - Script
+      parameters:
+        - $ref: "#/components/parameters/_script_hash"
+      responses:
+        "200":
+          description: Array of information for scripts requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/script_info"
+        #!macro:koios_errors!#
+      summary: Script Information (Single)
+      description: Get information about a given script hash
+      operationId: script_info_single
     post:
       tags:
         - Script
@@ -63,6 +79,22 @@
       description: List of all redeemers for a given script hash
       operationId: script_redeemers
 /reference_script_utxos: #RPC
+    get:
+      tags:
+        - Script
+      parameters:
+        - $ref: "#/components/parameters/_script_hash"
+      responses:
+        "200":
+          description: Array of information for scripts requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/script_utxos"
+        #!macro:koios_errors!#
+      summary: Reference Script UTxOs (Single)
+      description: Get all unspent UTxOs with a reference script matching a given script hash
+      operationId: reference_script_utxos_single
     post:
       tags:
         - Script
@@ -99,6 +131,22 @@
       description: List of all UTxOs for a given script hash
       operationId: script_utxos
 /datum_info: #RPC
+    get:
+      tags:
+        - Script
+      parameters:
+        - $ref: "#/components/parameters/_datum_hash"
+      responses:
+        "200":
+          description: Array of datum information for given datum hashes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/datum_info"
+        #!macro:koios_errors!#
+      summary: Datum Information (Single)
+      description: Get information about a given datum hash
+      operationId: datum_info_single
     post:
       tags:
         - Script

@@ -90,4 +90,29 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.credential_utxos IS  'Get UTxO details for requested credentials'; -- noqa: LT01
+COMMENT ON FUNCTION grest.credential_utxos(text[], boolean) IS 'Get UTxO details for requested credentials'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.credential_utxos(
+  _payment_credential text,
+  _extended boolean DEFAULT false
+)
+RETURNS TABLE (
+  tx_hash text,
+  tx_index smallint,
+  address text,
+  value numeric,
+  stake_address text,
+  payment_cred text,
+  epoch_no word31type,
+  block_height word31type,
+  block_time integer,
+  datum_hash text,
+  inline_datum jsonb,
+  reference_script jsonb,
+  asset_list jsonb,
+  is_spent boolean
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.credential_utxos(ARRAY[_payment_credential], _extended);
+$$;

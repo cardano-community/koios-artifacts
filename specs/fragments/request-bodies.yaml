@@ -57,6 +57,10 @@ requestBodies:
               format: boolean
               type: boolean
               description: Controls whether to include bytecode for associated reference/plutus scripts
+            _governance:
+              format: boolean
+              type: boolean
+              description: Controls whether to include governance certificates, votes and proposals in the result
           example:
             _block_hashes:
               -  ##block_info1_rb##
@@ -69,6 +73,7 @@ requestBodies:
             _certs: false
             _scripts: false
             _bytecode: false
+            _governance: false
     description: Array of block hashes
   payment_addresses:
     content:
@@ -346,6 +351,7 @@ requestBodies:
             _certs: false
             _scripts: false
             _bytecode: false
+            _governance: false
     description: Array of Cardano Transaction hashes
   txbin:
     content:

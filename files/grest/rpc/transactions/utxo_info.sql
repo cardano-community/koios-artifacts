@@ -108,4 +108,29 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.utxo_info IS 'Get details for requested UTxO arrays (UTxOs accepted in <hash>#<index> format).'; -- noqa: LT01
+COMMENT ON FUNCTION grest.utxo_info(text[], boolean) IS 'Get details for requested UTxO arrays (UTxOs accepted in <hash>#<index> format).'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.utxo_info(
+  _utxo_ref text,
+  _extended boolean DEFAULT false
+)
+RETURNS TABLE (
+  tx_hash text,
+  tx_index smallint,
+  address text,
+  value numeric,
+  stake_address text,
+  payment_cred text,
+  epoch_no word31type,
+  block_height word31type,
+  block_time integer,
+  datum_hash text,
+  inline_datum jsonb,
+  reference_script jsonb,
+  asset_list jsonb,
+  is_spent boolean
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.utxo_info(ARRAY[_utxo_ref], _extended);
+$$;

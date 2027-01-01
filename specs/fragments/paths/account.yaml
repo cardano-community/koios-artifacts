@@ -14,6 +14,22 @@
       description: Get a list of all stake addresses that have atleast 1 transaction
       operationId: account_list
 /account_info: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_info"
+        #!macro:koios_errors!#
+      summary: Account Information (Single)
+      description: Get the account information for a given stake address
+      operationId: account_info_single
     post:
       tags:
         - Stake Account
@@ -31,6 +47,22 @@
       description: Get the account information for given stake addresses
       operationId: account_info
 /account_info_cached: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_info"
+        #!macro:koios_errors!#
+      summary: Cached Account Information (Single)
+      description: Get the cached account information for a given stake address (effective for performance query against registered accounts)
+      operationId: account_info_cached_single
     post:
       tags:
         - Stake Account
@@ -48,6 +80,23 @@
       description: Get the cached account information for given stake addresses (effective for performance query against registered accounts)
       operationId: account_info_cached
 /account_utxos: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        #!macro:koios_errors!#
+      summary: Stake Account UTxOs (Single)
+      description: Get all UTxOs for a given stake address (account)
+      operationId: account_utxos_single
     post:
       tags:
         - Stake Account
@@ -83,6 +132,27 @@
       description: Get a list of all Txs for a given stake address (account)
       operationId: account_txs
 /account_rewards: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_epoch_no"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_rewards"
+        #!macro:koios_errors!#
+      summary: Account Rewards (Single)
+      description: Get the full rewards history (including MIR) for a given stake address
+      operationId: account_rewards_single
+      x-badges:
+        - color: red
+          label: "Deprecated"
     post:
       deprecated: true
       tags:
@@ -105,6 +175,23 @@
         - color: red
           label: "Deprecated"
 /account_reward_history: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_epoch_no"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_reward_history"
+        #!macro:koios_errors!#
+      summary: Account Reward History (Single)
+      description: Get the full rewards history (including MIR) for a given stake address
+      operationId: account_reward_history_single
     post:
       tags:
         - Stake Account
@@ -123,6 +210,23 @@
         Get the full rewards history (including MIR) for given stake addresses
       operationId: account_reward_history
 /account_updates: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_updates"
+        #!macro:koios_errors!#
+      summary: Account Updates (Single)
+      description: Get the account updates (registration, deregistration, delegation and withdrawals) for a given stake address
+      operationId: account_updates_single
     post:
       deprecated: true
       tags:
@@ -143,6 +247,22 @@
         withdrawals) for given stake addresses
       operationId: account_updates
 /account_update_history: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_update_history"
+        #!macro:koios_errors!#
+      summary: Account Update History (Single)
+      description: Get the account updates (registration, deregistration, delegation, withdrawals and direct deposits) for a given stake address
+      operationId: account_update_history_single
     post:
       tags:
         - Stake Account
@@ -162,6 +282,22 @@
         withdrawals and direct deposits) for given stake addresses
       operationId: account_update_history
 /account_direct_deposits: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_direct_deposits"
+        #!macro:koios_errors!#
+      summary: Account Direct Deposits (Single)
+      description: Get the direct deposits (Dijkstra, CIP-159) paid into a given stake address, newest first. A deposit made in a sub-transaction also gives the batch's top-level transaction
+      operationId: account_direct_deposits_single
     post:
       tags:
         - Stake Account
@@ -181,6 +317,24 @@
         A deposit made in a sub-transaction also gives the batch's top-level transaction
       operationId: account_direct_deposits
 /account_addresses: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_first_only"
+        - $ref: "#/components/parameters/_empty"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_addresses"
+        #!macro:koios_errors!#
+      summary: Account Addresses (Single)
+      description: Get all addresses associated with a given staking account
+      operationId: account_addresses_single
     post:
       tags:
         - Stake Account
@@ -198,6 +352,22 @@
       description: Get all addresses associated with given staking accounts
       operationId: account_addresses
 /account_assets: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_assets"
+        #!macro:koios_errors!#
+      summary: Account Assets (Single)
+      description: Get the native asset balance for a given stake address
+      operationId: account_assets_single
     post:
       tags:
         - Stake Account
@@ -215,12 +385,33 @@
       description: Get the native asset balance for a given stake address
       operationId: account_assets
 /account_history: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_epoch_no"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_history"
+        #!macro:koios_errors!#
+      summary: Account History (Single)
+      description: Get the staking history of a given stake address (account)
+      operationId: account_history_single
+      x-badges:
+        - color: red
+          label: "Deprecated"
     post:
       deprecated: true
       tags:
         - Stake Account
       requestBody:
-        $ref: "#/components/requestBodies/stake_addresses"
+        $ref: "#/components/requestBodies/stake_addresses_with_epoch_no"
       responses:
         "200":
           description: Success!!
@@ -236,6 +427,22 @@
         - color: red
           label: "Deprecated"
 /account_stake_history: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_stake_history"
+        #!macro:koios_errors!#
+      summary: Account Stake History (Single)
+      description: Get the staking history of a given stake address (account)
+      operationId: account_stake_history_single
     post:
       tags:
         - Stake Account

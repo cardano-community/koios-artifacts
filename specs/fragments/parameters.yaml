@@ -219,3 +219,153 @@ parameters:
     in: query
     required: true
     allowEmptyValue: false
+  _address:
+    deprecated: false
+    name: _address
+    description: Cardano payment address in bech32 format
+    schema:
+      type: string
+    example: "##_address_param##"
+    in: query
+    required: true
+    allowEmptyValue: false
+  _payment_credential:
+    deprecated: false
+    name: _payment_credential
+    description: Cardano payment credential in hexadecimal format (hex)
+    schema:
+      type: string
+    example: "##_payment_credential_param##"
+    in: query
+    required: true
+    allowEmptyValue: false
+  _block_hash:
+    deprecated: false
+    name: _block_hash
+    description: Block hash in hexadecimal format (hex)
+    schema:
+      type: string
+    example: "##_block_hash_param##"
+    in: query
+    required: true
+    allowEmptyValue: false
+  _datum_hash:
+    deprecated: false
+    name: _datum_hash
+    description: Datum hash in hexadecimal format (hex)
+    schema:
+      type: string
+    example: "##_datum_hash_param##"
+    in: query
+    required: true
+    allowEmptyValue: false
+  _utxo_ref:
+    deprecated: false
+    name: _utxo_ref
+    description: Cardano UTxO reference in the form "hash#index"
+    schema:
+      type: string
+    example: "##_utxo_ref_param##"
+    in: query
+    required: true
+    allowEmptyValue: false
+  _first_only:
+    deprecated: false
+    name: _first_only
+    description: Only return the first result
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _empty:
+    deprecated: false
+    name: _empty
+    description: Include zero quantity entries
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _inputs:
+    deprecated: false
+    name: _inputs
+    description: Controls whether to include transaction inputs in the result
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _metadata:
+    deprecated: false
+    name: _metadata
+    description: Controls whether to include transaction metadata in the result
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _assets:
+    deprecated: false
+    name: _assets
+    description: Controls whether to include assets involved within transaction in the result
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _withdrawals:
+    deprecated: false
+    name: _withdrawals
+    description: Controls whether to include stake account withdrawals, direct deposits and account balance intervals in the result
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _certs:
+    deprecated: false
+    name: _certs
+    description: Controls whether to include transaction certificates in the result
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _scripts:
+    deprecated: false
+    name: _scripts
+    description: Controls whether to include any details regarding collateral/reference/datum/script objects, guards and required guards in the result
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _bytecode:
+    deprecated: false
+    name: _bytecode
+    description: Controls whether to include bytecode for associated reference/plutus scripts
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true
+  _governance:
+    deprecated: false
+    name: _governance
+    description: Controls whether to include governance certificates, votes and proposals in the result
+    schema:
+      type: boolean
+    example: false
+    in: query
+    required: false
+    allowEmptyValue: true

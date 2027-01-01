@@ -49,6 +49,23 @@
       description: Get a list of assets registered via token registry on github
       operationId: asset_token_registry
 /asset_info: #RPC
+    get:
+      tags:
+        - Asset
+      parameters:
+        - $ref: "#/components/parameters/_asset_policy"
+        - $ref: "#/components/parameters/_asset_name"
+      responses:
+        "200":
+          description: Array of detailed asset information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/asset_info"
+        #!macro:koios_errors!#
+      summary: Asset Information (Single)
+      description: Get the information of an asset including first minting & token registry metadata
+      operationId: asset_info_single
     post:
       tags:
         - Asset
@@ -66,6 +83,24 @@
       description: Get the information of a list of assets including first minting & token registry metadata
       operationId: asset_info
 /asset_utxos: #RPC
+    get:
+      tags:
+        - Asset
+      parameters:
+        - $ref: "#/components/parameters/_asset_policy"
+        - $ref: "#/components/parameters/_asset_name"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        #!macro:koios_errors!#
+      summary: Asset UTxOs (Single)
+      description: Get the UTxO information for a given asset
+      operationId: asset_utxos_single
     post:
       tags:
         - Asset

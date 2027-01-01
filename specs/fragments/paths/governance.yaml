@@ -31,6 +31,22 @@
       description: List of all active delegated representatives (DReps)
       operationId: drep_list
 /drep_info: #RPC
+    get:
+      tags:
+        - Governance
+      parameters:
+        - $ref: "#/components/parameters/_drep_id"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/drep_info"
+        #!macro:koios_errors!#
+      summary: DRep Info (Single)
+      description: Get detailed information about a requested delegated representative (DRep)
+      operationId: drep_info_single
     post:
       tags:
         - Governance
@@ -48,6 +64,22 @@
       description: Get detailed information about requested delegated representatives (DReps)
       operationId: drep_info
 /drep_metadata: #RPC
+    get:
+      tags:
+        - Governance
+      parameters:
+        - $ref: "#/components/parameters/_drep_id"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/drep_metadata"
+        #!macro:koios_errors!#
+      summary: DRep Metadata (Single)
+      description: Get metadata for a requested delegated representative (DRep)
+      operationId: drep_metadata_single
     post:
       tags:
         - Governance

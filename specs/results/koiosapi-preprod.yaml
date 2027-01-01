@@ -502,6 +502,31 @@ paths:
       description: Get summarised details about all blocks (paginated - latest first)
       operationId: blocks
   /block_info: #RPC
+    get:
+      tags:
+        - Block
+      parameters:
+        - $ref: "#/components/parameters/_block_hash"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/block_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Block Information (Single)
+      description: Get detailed information about a specific block
+      operationId: block_info_single
     post:
       tags:
         - Block
@@ -528,6 +553,31 @@ paths:
       description: Get detailed information about a specific block
       operationId: block_info
   /block_txs: #RPC
+    get:
+      tags:
+        - Block
+      parameters:
+        - $ref: "#/components/parameters/_block_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/block_txs"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Block Transactions (Single)
+      description: Get a list of all transactions included in a given block
+      operationId: block_txs_single
     post:
       tags:
         - Block
@@ -554,6 +604,31 @@ paths:
       description: Get a list of all transactions included in provided blocks
       operationId: block_txs
   /block_tx_cbor: #RPC
+    get:
+      tags:
+        - Block
+      parameters:
+        - $ref: "#/components/parameters/_block_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/block_tx_cbor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Raw CBOR Block Transactions (Single)
+      description: Get raw CBOR data for all transactions within a given block
+      operationId: block_tx_cbor_single
     post:
       tags:
         - Block
@@ -580,6 +655,43 @@ paths:
       description: Get raw CBOR data for all transaction(s) within requested blocks
       operationId: block_tx_cbor
   /block_tx_info: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Block
+      parameters:
+        - $ref: "#/components/parameters/_block_hash"
+        - $ref: "#/components/parameters/_inputs"
+        - $ref: "#/components/parameters/_metadata"
+        - $ref: "#/components/parameters/_assets"
+        - $ref: "#/components/parameters/_withdrawals"
+        - $ref: "#/components/parameters/_certs"
+        - $ref: "#/components/parameters/_scripts"
+        - $ref: "#/components/parameters/_bytecode"
+        - $ref: "#/components/parameters/_governance"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/block_tx_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Detailed Block Transactions (Single)
+      description: Get detailed information about transactions for a given block
+      operationId: block_tx_info_single
+      x-badges:
+        - color: red
+          label: "Deprecated"
     post:
       deprecated: true
       tags:
@@ -611,6 +723,32 @@ paths:
           label: "Deprecated"
 
   /utxo_info: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_utxo_ref"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: UTxO Info (Single)
+      description: Get UTxO info for a given UTxO reference
+      operationId: utxo_info_single
     post:
       tags:
         - Transactions
@@ -637,6 +775,31 @@ paths:
       description: Get UTxO set for requested UTxO references
       operationId: utxo_info
   /tx_cbor: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_cbor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Raw CBOR Transaction (Single)
+      description: Get raw transaction in CBOR format
+      operationId: tx_cbor_single
     post:
       tags:
         - Transactions
@@ -663,6 +826,39 @@ paths:
       description: Get raw transaction(s) in CBOR format
       operationId: tx_cbor
   /tx_info: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+        - $ref: "#/components/parameters/_inputs"
+        - $ref: "#/components/parameters/_metadata"
+        - $ref: "#/components/parameters/_assets"
+        - $ref: "#/components/parameters/_withdrawals"
+        - $ref: "#/components/parameters/_certs"
+        - $ref: "#/components/parameters/_scripts"
+        - $ref: "#/components/parameters/_bytecode"
+        - $ref: "#/components/parameters/_governance"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Transaction Information (Single)
+      description: Get detailed information about a transaction
+      operationId: tx_info_single
     post:
       tags:
         - Transactions
@@ -689,6 +885,31 @@ paths:
       description: Get detailed information about transaction(s)
       operationId: tx_info
   /tx_metadata: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_metadata"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Transaction Metadata (Single)
+      description: Get metadata information (if any) for a given transaction
+      operationId: tx_metadata_single
     post:
       tags:
         - Transactions
@@ -797,6 +1018,31 @@ paths:
       description: Submit an already serialized transaction to the network.
       operationId: submittx
   /tx_status: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_status"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Transaction Status (Single)
+      description: Get the number of block confirmations for a given transaction hash. A Dijkstra sub-transaction from a batch that failed script validation is never found, because only its top-level transaction is stored
+      operationId: tx_status_single
     post:
       tags:
         - Transactions
@@ -851,6 +1097,35 @@ paths:
       description: Get a list of all transaction outputs for requested epoch
       operationId: tx_outs_epoch
   /tx_utxos: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_utxos"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Transaction UTxOs (Single)
+      description: Get UTxO set (inputs/outputs) of a transaction [DEPRECATED - Use /utxo_info instead].
+      operationId: tx_utxos_single
+      x-badges:
+        - color: red
+          label: "Deprecated"
     post:
       deprecated: true
       tags:
@@ -906,6 +1181,31 @@ paths:
       description: Get a list of all used address on blockchain
       operationId: address_list
   /address_info: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Address Information (Single)
+      description: Get address info - balance, associated stake address (if any) and UTxO set for a given address
+      operationId: address_info_single
     post:
       tags:
         - Address
@@ -932,6 +1232,32 @@ paths:
       description: Get address info - balance, associated stake address (if any) and UTxO set for given addresses
       operationId: address_info
   /address_utxos: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Address UTxOs (Single)
+      description: Get UTxO set for a given address
+      operationId: address_utxos_single
     post:
       tags:
         - Address
@@ -958,6 +1284,32 @@ paths:
       description: Get UTxO set for given addresses
       operationId: address_utxos
   /address_outputs: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+        - $ref: "#/components/parameters/_after_block_height"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_outputs"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Address Outputs (Single)
+      description: Get basic transaction output info for a given address
+      operationId: address_outputs_single
     post:
       tags:
         - Address
@@ -984,6 +1336,32 @@ paths:
       description: Basic transaction output info for given addresses
       operationId: address_outputs
   /credential_utxos: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_payment_credential"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: UTxOs from payment credentials (Single)
+      description: Get UTxO details for a given payment credential
+      operationId: credential_utxos_single
     post:
       tags:
         - Address
@@ -1010,6 +1388,32 @@ paths:
       description: Get UTxO details for requested payment credentials
       operationId: credential_utxos
   /address_txs: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+        - $ref: "#/components/parameters/_after_block_height"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_txs"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Address Transactions (Single)
+      description: Get the transaction hash list for a given address, optionally filtering after specified block height (inclusive)
+      operationId: address_txs_single
     post:
       tags:
         - Address
@@ -1036,6 +1440,32 @@ paths:
       description: Get the transaction hash list of input address array, optionally filtering after specified block height (inclusive)
       operationId: address_txs
   /credential_txs: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_payment_credential"
+        - $ref: "#/components/parameters/_after_block_height"
+      responses:
+        "200":
+          description: Array of transaction hashes for given credential(s)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_txs"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Transactions from payment credentials (Single)
+      description: Get the transaction hash list for a given payment credential, optionally filtering after specified block height (inclusive)
+      operationId: credential_txs_single
     post:
       tags:
         - Address
@@ -1062,6 +1492,31 @@ paths:
       description: Get the transaction hash list of input payment credential array, optionally filtering after specified block height (inclusive)
       operationId: credential_txs
   /address_assets: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_assets"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Address Assets (Single)
+      description: Get the list of all assets (policy, name and quantity) for a given address
+      operationId: address_assets_single
     post:
       tags:
         - Address
@@ -1113,6 +1568,31 @@ paths:
       description: Get a list of all stake addresses that have atleast 1 transaction
       operationId: account_list
   /account_info: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Information (Single)
+      description: Get the account information for a given stake address
+      operationId: account_info_single
     post:
       tags:
         - Stake Account
@@ -1139,6 +1619,31 @@ paths:
       description: Get the account information for given stake addresses
       operationId: account_info
   /account_info_cached: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Cached Account Information (Single)
+      description: Get the cached account information for a given stake address (effective for performance query against registered accounts)
+      operationId: account_info_cached_single
     post:
       tags:
         - Stake Account
@@ -1165,6 +1670,32 @@ paths:
       description: Get the cached account information for given stake addresses (effective for performance query against registered accounts)
       operationId: account_info_cached
   /account_utxos: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Stake Account UTxOs (Single)
+      description: Get all UTxOs for a given stake address (account)
+      operationId: account_utxos_single
     post:
       tags:
         - Stake Account
@@ -1218,6 +1749,36 @@ paths:
       description: Get a list of all Txs for a given stake address (account)
       operationId: account_txs
   /account_rewards: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_epoch_no"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_rewards"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Rewards (Single)
+      description: Get the full rewards history (including MIR) for a given stake address
+      operationId: account_rewards_single
+      x-badges:
+        - color: red
+          label: "Deprecated"
     post:
       deprecated: true
       tags:
@@ -1249,6 +1810,32 @@ paths:
         - color: red
           label: "Deprecated"
   /account_reward_history: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_epoch_no"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_reward_history"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Reward History (Single)
+      description: Get the full rewards history (including MIR) for a given stake address
+      operationId: account_reward_history_single
     post:
       tags:
         - Stake Account
@@ -1276,6 +1863,32 @@ paths:
         Get the full rewards history (including MIR) for given stake addresses
       operationId: account_reward_history
   /account_updates: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_updates"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Updates (Single)
+      description: Get the account updates (registration, deregistration, delegation and withdrawals) for a given stake address
+      operationId: account_updates_single
     post:
       deprecated: true
       tags:
@@ -1305,6 +1918,31 @@ paths:
         withdrawals) for given stake addresses
       operationId: account_updates
   /account_update_history: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_update_history"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Update History (Single)
+      description: Get the account updates (registration, deregistration, delegation, withdrawals and direct deposits) for a given stake address
+      operationId: account_update_history_single
     post:
       tags:
         - Stake Account
@@ -1333,6 +1971,31 @@ paths:
         withdrawals and direct deposits) for given stake addresses
       operationId: account_update_history
   /account_direct_deposits: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_direct_deposits"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Direct Deposits (Single)
+      description: Get the direct deposits (Dijkstra, CIP-159) paid into a given stake address, newest first. A deposit made in a sub-transaction also gives the batch's top-level transaction
+      operationId: account_direct_deposits_single
     post:
       tags:
         - Stake Account
@@ -1361,6 +2024,33 @@ paths:
         A deposit made in a sub-transaction also gives the batch's top-level transaction
       operationId: account_direct_deposits
   /account_addresses: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_first_only"
+        - $ref: "#/components/parameters/_empty"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_addresses"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Addresses (Single)
+      description: Get all addresses associated with a given staking account
+      operationId: account_addresses_single
     post:
       tags:
         - Stake Account
@@ -1387,6 +2077,31 @@ paths:
       description: Get all addresses associated with given staking accounts
       operationId: account_addresses
   /account_assets: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_assets"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Assets (Single)
+      description: Get the native asset balance for a given stake address
+      operationId: account_assets_single
     post:
       tags:
         - Stake Account
@@ -1413,12 +2128,42 @@ paths:
       description: Get the native asset balance for a given stake address
       operationId: account_assets
   /account_history: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+        - $ref: "#/components/parameters/_epoch_no"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_history"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account History (Single)
+      description: Get the staking history of a given stake address (account)
+      operationId: account_history_single
+      x-badges:
+        - color: red
+          label: "Deprecated"
     post:
       deprecated: true
       tags:
         - Stake Account
       requestBody:
-        $ref: "#/components/requestBodies/stake_addresses"
+        $ref: "#/components/requestBodies/stake_addresses_with_epoch_no"
       responses:
         "200":
           description: Success!!
@@ -1443,6 +2188,31 @@ paths:
         - color: red
           label: "Deprecated"
   /account_stake_history: #RPC
+    get:
+      tags:
+        - Stake Account
+      parameters:
+        - $ref: "#/components/parameters/_stake_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/account_stake_history"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Account Stake History (Single)
+      description: Get the staking history of a given stake address (account)
+      operationId: account_stake_history_single
     post:
       tags:
         - Stake Account
@@ -1547,6 +2317,32 @@ paths:
       description: Get a list of assets registered via token registry on github
       operationId: asset_token_registry
   /asset_info: #RPC
+    get:
+      tags:
+        - Asset
+      parameters:
+        - $ref: "#/components/parameters/_asset_policy"
+        - $ref: "#/components/parameters/_asset_name"
+      responses:
+        "200":
+          description: Array of detailed asset information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/asset_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Asset Information (Single)
+      description: Get the information of an asset including first minting & token registry metadata
+      operationId: asset_info_single
     post:
       tags:
         - Asset
@@ -1573,6 +2369,33 @@ paths:
       description: Get the information of a list of assets including first minting & token registry metadata
       operationId: asset_info
   /asset_utxos: #RPC
+    get:
+      tags:
+        - Asset
+      parameters:
+        - $ref: "#/components/parameters/_asset_policy"
+        - $ref: "#/components/parameters/_asset_name"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Asset UTxOs (Single)
+      description: Get the UTxO information for a given asset
+      operationId: asset_utxos_single
     post:
       tags:
         - Asset
@@ -1874,6 +2697,31 @@ paths:
       description: List of all active delegated representatives (DReps)
       operationId: drep_list
   /drep_info: #RPC
+    get:
+      tags:
+        - Governance
+      parameters:
+        - $ref: "#/components/parameters/_drep_id"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/drep_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: DRep Info (Single)
+      description: Get detailed information about a requested delegated representative (DRep)
+      operationId: drep_info_single
     post:
       tags:
         - Governance
@@ -1900,6 +2748,31 @@ paths:
       description: Get detailed information about requested delegated representatives (DReps)
       operationId: drep_info
   /drep_metadata: #RPC
+    get:
+      tags:
+        - Governance
+      parameters:
+        - $ref: "#/components/parameters/_drep_id"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/drep_metadata"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: DRep Metadata (Single)
+      description: Get metadata for a requested delegated representative (DRep)
+      operationId: drep_metadata_single
     post:
       tags:
         - Governance
@@ -2267,6 +3140,31 @@ paths:
       description: List of brief info for all pools
       operationId: pool_list
   /pool_info: #RPC
+    get:
+      tags:
+        - Pool
+      parameters:
+        - $ref: "#/components/parameters/_pool_bech32"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/pool_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Pool Information (Single)
+      description: Get current pool status and details for a given pool ID
+      operationId: pool_info_single
     post:
       tags:
         - Pool
@@ -2428,6 +3326,31 @@ paths:
         (or _epoch_no if provided)
       operationId: pool_blocks
   /pool_owner_history: #RPC
+    get:
+      tags:
+        - Pool
+      parameters:
+        - $ref: "#/components/parameters/_pool_bech32"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/pool_owner_history"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Pool Owner History (Single)
+      description: Get information about a pool owner's historical stake and their promised pledge to the pool
+      operationId: pool_owner_history_single
     post:
       tags:
         - Pool
@@ -2698,6 +3621,31 @@ paths:
       description: List of all registered pool and their groups across sources from [pool_groups](https://github.com/cardano-community/pool_groups) repository. This is only relevant for mainnet
       operationId: pool_groups
   /pool_metadata: #RPC
+    get:
+      tags:
+        - Pool
+      parameters:
+        - $ref: "#/components/parameters/_pool_bech32"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/pool_metadata"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Pool Metadata (Single)
+      description: Get metadata (on & off-chain) for a given pool
+      operationId: pool_metadata_single
     post:
       tags:
         - Pool
@@ -2749,6 +3697,31 @@ paths:
       operationId: pool_calidus_keys
 
   /script_info: #RPC
+    get:
+      tags:
+        - Script
+      parameters:
+        - $ref: "#/components/parameters/_script_hash"
+      responses:
+        "200":
+          description: Array of information for scripts requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/script_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Script Information (Single)
+      description: Get information about a given script hash
+      operationId: script_info_single
     post:
       tags:
         - Script
@@ -2849,6 +3822,31 @@ paths:
       description: List of all redeemers for a given script hash
       operationId: script_redeemers
   /reference_script_utxos: #RPC
+    get:
+      tags:
+        - Script
+      parameters:
+        - $ref: "#/components/parameters/_script_hash"
+      responses:
+        "200":
+          description: Array of information for scripts requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/script_utxos"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Reference Script UTxOs (Single)
+      description: Get all unspent UTxOs with a reference script matching a given script hash
+      operationId: reference_script_utxos_single
     post:
       tags:
         - Script
@@ -2903,6 +3901,31 @@ paths:
       description: List of all UTxOs for a given script hash
       operationId: script_utxos
   /datum_info: #RPC
+    get:
+      tags:
+        - Script
+      parameters:
+        - $ref: "#/components/parameters/_datum_hash"
+      responses:
+        "200":
+          description: Array of datum information for given datum hashes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/datum_info"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+      summary: Datum Information (Single)
+      description: Get information about a given datum hash
+      operationId: datum_info_single
     post:
       tags:
         - Script
@@ -3176,6 +4199,156 @@ components:
       in: query
       required: true
       allowEmptyValue: false
+    _address:
+      deprecated: false
+      name: _address
+      description: Cardano payment address in bech32 format
+      schema:
+        type: string
+      example: "addr_test1vzpwq95z3xyum8vqndgdd9mdnmafh3djcxnc6jemlgdmswcve6tkw"
+      in: query
+      required: true
+      allowEmptyValue: false
+    _payment_credential:
+      deprecated: false
+      name: _payment_credential
+      description: Cardano payment credential in hexadecimal format (hex)
+      schema:
+        type: string
+      example: "b429738bd6cc58b5c7932d001aa2bd05cfea47020a556c8c753d4436"
+      in: query
+      required: true
+      allowEmptyValue: false
+    _block_hash:
+      deprecated: false
+      name: _block_hash
+      description: Block hash in hexadecimal format (hex)
+      schema:
+        type: string
+      example: "2abeb8d1c1227139763be30ddb7a2fd79abd7d44195fca87a7c836a510b2802d"
+      in: query
+      required: true
+      allowEmptyValue: false
+    _datum_hash:
+      deprecated: false
+      name: _datum_hash
+      description: Datum hash in hexadecimal format (hex)
+      schema:
+        type: string
+      example: "5571e2c3549f15934a38382d1318707a86751fb70827f4cbd29b104480f1be9b"
+      in: query
+      required: true
+      allowEmptyValue: false
+    _utxo_ref:
+      deprecated: false
+      name: _utxo_ref
+      description: Cardano UTxO reference in the form "hash#index"
+      schema:
+        type: string
+      example: "d10133964da9e443b303917fd0b7644ae3d01c133deff85b4f59416c2d00f530#0"
+      in: query
+      required: true
+      allowEmptyValue: false
+    _first_only:
+      deprecated: false
+      name: _first_only
+      description: Only return the first result
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _empty:
+      deprecated: false
+      name: _empty
+      description: Include zero quantity entries
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _inputs:
+      deprecated: false
+      name: _inputs
+      description: Controls whether to include transaction inputs in the result
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _metadata:
+      deprecated: false
+      name: _metadata
+      description: Controls whether to include transaction metadata in the result
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _assets:
+      deprecated: false
+      name: _assets
+      description: Controls whether to include assets involved within transaction in the result
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _withdrawals:
+      deprecated: false
+      name: _withdrawals
+      description: Controls whether to include stake account withdrawals, direct deposits and account balance intervals in the result
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _certs:
+      deprecated: false
+      name: _certs
+      description: Controls whether to include transaction certificates in the result
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _scripts:
+      deprecated: false
+      name: _scripts
+      description: Controls whether to include any details regarding collateral/reference/datum/script objects, guards and required guards in the result
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _bytecode:
+      deprecated: false
+      name: _bytecode
+      description: Controls whether to include bytecode for associated reference/plutus scripts
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
+    _governance:
+      deprecated: false
+      name: _governance
+      description: Controls whether to include governance certificates, votes and proposals in the result
+      schema:
+        type: boolean
+      example: false
+      in: query
+      required: false
+      allowEmptyValue: true
   requestBodies:
     block_hashes:
       content:
@@ -3235,6 +4408,10 @@ components:
                 format: boolean
                 type: boolean
                 description: Controls whether to include bytecode for associated reference/plutus scripts
+              _governance:
+                format: boolean
+                type: boolean
+                description: Controls whether to include governance certificates, votes and proposals in the result
             example:
               _block_hashes:
                 -  2abeb8d1c1227139763be30ddb7a2fd79abd7d44195fca87a7c836a510b2802d
@@ -3247,6 +4424,7 @@ components:
               _certs: false
               _scripts: false
               _bytecode: false
+              _governance: false
       description: Array of block hashes
     payment_addresses:
       content:
@@ -3524,6 +4702,7 @@ components:
               _certs: false
               _scripts: false
               _bytecode: false
+              _governance: false
       description: Array of Cardano Transaction hashes
     txbin:
       content:

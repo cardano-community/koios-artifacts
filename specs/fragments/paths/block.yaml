@@ -14,6 +14,22 @@
       description: Get summarised details about all blocks (paginated - latest first)
       operationId: blocks
 /block_info: #RPC
+    get:
+      tags:
+        - Block
+      parameters:
+        - $ref: "#/components/parameters/_block_hash"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/block_info"
+        #!macro:koios_errors!#
+      summary: Block Information (Single)
+      description: Get detailed information about a specific block
+      operationId: block_info_single
     post:
       tags:
         - Block
@@ -31,6 +47,22 @@
       description: Get detailed information about a specific block
       operationId: block_info
 /block_txs: #RPC
+    get:
+      tags:
+        - Block
+      parameters:
+        - $ref: "#/components/parameters/_block_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/block_txs"
+        #!macro:koios_errors!#
+      summary: Block Transactions (Single)
+      description: Get a list of all transactions included in a given block
+      operationId: block_txs_single
     post:
       tags:
         - Block
@@ -48,6 +80,22 @@
       description: Get a list of all transactions included in provided blocks
       operationId: block_txs
 /block_tx_cbor: #RPC
+    get:
+      tags:
+        - Block
+      parameters:
+        - $ref: "#/components/parameters/_block_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/block_tx_cbor"
+        #!macro:koios_errors!#
+      summary: Raw CBOR Block Transactions (Single)
+      description: Get raw CBOR data for all transactions within a given block
+      operationId: block_tx_cbor_single
     post:
       tags:
         - Block
@@ -65,6 +113,34 @@
       description: Get raw CBOR data for all transaction(s) within requested blocks
       operationId: block_tx_cbor
 /block_tx_info: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Block
+      parameters:
+        - $ref: "#/components/parameters/_block_hash"
+        - $ref: "#/components/parameters/_inputs"
+        - $ref: "#/components/parameters/_metadata"
+        - $ref: "#/components/parameters/_assets"
+        - $ref: "#/components/parameters/_withdrawals"
+        - $ref: "#/components/parameters/_certs"
+        - $ref: "#/components/parameters/_scripts"
+        - $ref: "#/components/parameters/_bytecode"
+        - $ref: "#/components/parameters/_governance"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/block_tx_info"
+        #!macro:koios_errors!#
+      summary: Detailed Block Transactions (Single)
+      description: Get detailed information about transactions for a given block
+      operationId: block_tx_info_single
+      x-badges:
+        - color: red
+          label: "Deprecated"
     post:
       deprecated: true
       tags:

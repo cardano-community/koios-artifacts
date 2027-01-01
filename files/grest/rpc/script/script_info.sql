@@ -22,4 +22,20 @@ AS $$
   ;
 $$;
 
-COMMENT ON FUNCTION grest.script_info IS  'Get information about a given script FROM hashes.'; -- noqa: LT01
+COMMENT ON FUNCTION grest.script_info(text[]) IS 'Get information about a given script FROM hashes.'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.script_info(
+  _script_hash text
+)
+RETURNS TABLE (
+  script_hash text,
+  creation_tx_hash text,
+  type text,
+  value jsonb,
+  bytes text,
+  size word31type
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.script_info(ARRAY[_script_hash]);
+$$;

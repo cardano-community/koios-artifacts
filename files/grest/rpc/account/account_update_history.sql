@@ -83,4 +83,21 @@ AS $$
   ORDER BY sa.stake_address, b.slot_no DESC;
 $$;
 
-COMMENT ON FUNCTION grest.account_update_history IS 'Get historical updates (registration, deregistration, delegation, withdrawals and direct deposits) for given stake addresses'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_update_history(text[]) IS 'Get historical updates (registration, deregistration, delegation, withdrawals and direct deposits) for given stake addresses'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_update_history(
+  _stake_address text
+)
+RETURNS TABLE (
+  stake_address varchar,
+  action_type text,
+  tx_hash text,
+  epoch_no bigint,
+  epoch_slot bigint,
+  absolute_slot bigint,
+  block_time bigint
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_update_history(ARRAY[_stake_address]);
+$$;

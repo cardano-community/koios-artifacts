@@ -35,7 +35,7 @@ AS $$
   ORDER BY tx.id;
 $$;
 
-COMMENT ON FUNCTION grest.tx_cbor IS 'Get raw transaction(s) in CBOR format'; -- noqa: LT01
+COMMENT ON FUNCTION grest.tx_cbor(text[]) IS 'Get raw transaction(s) in CBOR format'; -- noqa: LT01
 
 CREATE OR REPLACE FUNCTION grest.block_tx_cbor(_block_hashes text [])
 RETURNS TABLE (
@@ -68,4 +68,42 @@ AS $$
     );
 $$;
 
-COMMENT ON FUNCTION grest.block_tx_cbor IS 'Get Raw transaction in CBOR format for given block hashes.'; -- noqa: LT01
+COMMENT ON FUNCTION grest.block_tx_cbor(text[]) IS 'Get Raw transaction in CBOR format for given block hashes.'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.block_tx_cbor(
+  _block_hash text
+)
+RETURNS TABLE (
+  tx_hash text,
+  parent_tx_hash text,
+  block_hash text,
+  block_height word31type,
+  epoch_no word31type,
+  absolute_slot word63type,
+  tx_timestamp integer,
+  cbor text,
+  valid_contract boolean
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.block_tx_cbor(ARRAY[_block_hash]);
+$$;
+
+CREATE OR REPLACE FUNCTION grest.tx_cbor(
+  _tx_hash text
+)
+RETURNS TABLE (
+  tx_hash text,
+  parent_tx_hash text,
+  block_hash text,
+  block_height word31type,
+  epoch_no word31type,
+  absolute_slot word63type,
+  tx_timestamp integer,
+  cbor text,
+  valid_contract boolean
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.tx_cbor(ARRAY[_tx_hash]);
+$$;

@@ -43,4 +43,20 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.address_assets IS 'Get the list of all the assets (policy, name and quantity) for given addresses'; --noqa: LT01
+COMMENT ON FUNCTION grest.address_assets(text[]) IS 'Get the list of all the assets (policy, name and quantity) for given addresses'; --noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.address_assets(
+  _address text
+)
+RETURNS TABLE (
+  address varchar,
+  policy_id text,
+  asset_name text,
+  fingerprint varchar,
+  decimals integer,
+  quantity numeric
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.address_assets(ARRAY[_address]);
+$$;

@@ -14,6 +14,22 @@
       description: Get a list of all used address on blockchain
       operationId: address_list
 /address_info: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_info"
+        #!macro:koios_errors!#
+      summary: Address Information (Single)
+      description: Get address info - balance, associated stake address (if any) and UTxO set for a given address
+      operationId: address_info_single
     post:
       tags:
         - Address
@@ -31,6 +47,23 @@
       description: Get address info - balance, associated stake address (if any) and UTxO set for given addresses
       operationId: address_info
 /address_utxos: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        #!macro:koios_errors!#
+      summary: Address UTxOs (Single)
+      description: Get UTxO set for a given address
+      operationId: address_utxos_single
     post:
       tags:
         - Address
@@ -48,6 +81,23 @@
       description: Get UTxO set for given addresses
       operationId: address_utxos
 /address_outputs: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+        - $ref: "#/components/parameters/_after_block_height"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_outputs"
+        #!macro:koios_errors!#
+      summary: Address Outputs (Single)
+      description: Get basic transaction output info for a given address
+      operationId: address_outputs_single
     post:
       tags:
         - Address
@@ -65,6 +115,23 @@
       description: Basic transaction output info for given addresses
       operationId: address_outputs
 /credential_utxos: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_payment_credential"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        #!macro:koios_errors!#
+      summary: UTxOs from payment credentials (Single)
+      description: Get UTxO details for a given payment credential
+      operationId: credential_utxos_single
     post:
       tags:
         - Address
@@ -82,6 +149,23 @@
       description: Get UTxO details for requested payment credentials
       operationId: credential_utxos
 /address_txs: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+        - $ref: "#/components/parameters/_after_block_height"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_txs"
+        #!macro:koios_errors!#
+      summary: Address Transactions (Single)
+      description: Get the transaction hash list for a given address, optionally filtering after specified block height (inclusive)
+      operationId: address_txs_single
     post:
       tags:
         - Address
@@ -99,6 +183,23 @@
       description: Get the transaction hash list of input address array, optionally filtering after specified block height (inclusive)
       operationId: address_txs
 /credential_txs: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_payment_credential"
+        - $ref: "#/components/parameters/_after_block_height"
+      responses:
+        "200":
+          description: Array of transaction hashes for given credential(s)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_txs"
+        #!macro:koios_errors!#
+      summary: Transactions from payment credentials (Single)
+      description: Get the transaction hash list for a given payment credential, optionally filtering after specified block height (inclusive)
+      operationId: credential_txs_single
     post:
       tags:
         - Address
@@ -116,6 +217,22 @@
       description: Get the transaction hash list of input payment credential array, optionally filtering after specified block height (inclusive)
       operationId: credential_txs
 /address_assets: #RPC
+    get:
+      tags:
+        - Address
+      parameters:
+        - $ref: "#/components/parameters/_address"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/address_assets"
+        #!macro:koios_errors!#
+      summary: Address Assets (Single)
+      description: Get the list of all assets (policy, name and quantity) for a given address
+      operationId: address_assets_single
     post:
       tags:
         - Address

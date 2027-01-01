@@ -198,4 +198,29 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.account_info_cached IS 'Get the cached account information for given stake addresses'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_info_cached(text[]) IS 'Get the cached account information for given stake addresses'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_info_cached(
+  _stake_address text
+)
+RETURNS TABLE (
+  stake_address varchar,
+  status text,
+  delegated_pool varchar,
+  delegated_drep text,
+  total_balance numeric,
+  withdrawable_balance numeric,
+  utxo numeric,
+  rewards numeric,
+  withdrawals numeric,
+  rewards_available numeric,
+  deposit numeric,
+  direct_deposit numeric,
+  reserves numeric,
+  treasury numeric,
+  proposal_refund numeric
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_info_cached(ARRAY[_stake_address]);
+$$;

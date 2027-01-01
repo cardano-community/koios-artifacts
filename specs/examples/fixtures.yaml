@@ -55,6 +55,26 @@ params:
     mainnet: "d8480dc869b94b80e81ec91b0abe307279311fe0e7001a9488f61ff8"
     preview: "f758cf422ca0cbed7d9d6fad1eb5a3c70537d62e661ad450dd2a3810"
     preprod: "14abafb323de75b7266fd0eab29b6ef562305e8a0dfbb64b07ef32c7"
+  _address:
+    mainnet: "addr1qy2jt0qpqz2z2z9zx5w4xemekkce7yderz53kjue53lpqv90lkfa9sgrfjuz6uvt4uqtrqhl2kj0a9lnr9ndzutx32gqleeckv"
+    preview: "addr_test1vpfwv0ezc5g8a4mkku8hhy3y3vp92t7s3ul8g778g5yegsgalc6gc"
+    preprod: "addr_test1vzpwq95z3xyum8vqndgdd9mdnmafh3djcxnc6jemlgdmswcve6tkw"
+  _payment_credential:
+    mainnet: "025b0a8f85cb8a46e1dda3fae5d22f07e2d56abb4019a2129c5d6c52"
+    preview: "33c378cee41b2e15ac848f7f6f1d2f78155ab12d93b713de898d855f"
+    preprod: "b429738bd6cc58b5c7932d001aa2bd05cfea47020a556c8c753d4436"
+  _block_hash:
+    mainnet: "fb9087c9f1408a7bbd7b022fd294ab565fec8dd3a8ef091567482722a1fa4e30"
+    preview: "a4504e2495ed03b48be36676f430c54dca0769d29f72ebf18d493abf42d2167b"
+    preprod: "2abeb8d1c1227139763be30ddb7a2fd79abd7d44195fca87a7c836a510b2802d"
+  _datum_hash:
+    mainnet: "818ee3db3bbbd04f9f2ce21778cac3ac605802a4fcb00c8b3a58ee2dafc17d46"
+    preview: "6181b3dc623cd8812caf027a3507e9b3095388a7cf3db65983e1fddd3a84c88c"
+    preprod: "5571e2c3549f15934a38382d1318707a86751fb70827f4cbd29b104480f1be9b"
+  _utxo_ref:
+    mainnet: "f144a8264acf4bdfe2e1241170969c930d64ab6b0996a4a45237b623f1dd670e#0"
+    preview: "206f6da5b0b0de45605a95f5ce7e172be9674550f7dde3838c45cbf24bab8b00#0"
+    preprod: "d10133964da9e443b303917fd0b7644ae3d01c133deff85b4f59416c2d00f530#0"
 requestBodies:
   epoch_no:
     mainnet: "409"

@@ -62,4 +62,17 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.account_rewards IS 'DEPRECATED: Get the full rewards history (including MIR) for given stake addresses, or certain epoch if specified'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_rewards(text[], numeric) IS 'DEPRECATED: Get the full rewards history (including MIR) for given stake addresses, or certain epoch if specified'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_rewards(
+  _stake_address text,
+  _epoch_no numeric DEFAULT NULL
+)
+RETURNS TABLE (
+  stake_address varchar,
+  rewards jsonb
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_rewards(ARRAY[_stake_address], _epoch_no);
+$$;
