@@ -1,4 +1,21 @@
 /utxo_info: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_utxo_ref"
+        - $ref: "#/components/parameters/_extended"
+      responses:
+        "200":
+          description: Success!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/utxo_infos"
+        #!macro:koios_errors!#
+      summary: UTxO Info (Single)
+      description: Get UTxO info for a given UTxO reference
+      operationId: utxo_info_single
     post:
       tags:
         - Transactions
@@ -16,6 +33,22 @@
       description: Get UTxO set for requested UTxO references
       operationId: utxo_info
 /tx_cbor: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_cbor"
+        #!macro:koios_errors!#
+      summary: Raw CBOR Transaction (Single)
+      description: Get raw transaction in CBOR format
+      operationId: tx_cbor_single
     post:
       tags:
         - Transactions
@@ -33,6 +66,30 @@
       description: Get raw transaction(s) in CBOR format
       operationId: tx_cbor
 /tx_info: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+        - $ref: "#/components/parameters/_inputs"
+        - $ref: "#/components/parameters/_metadata"
+        - $ref: "#/components/parameters/_assets"
+        - $ref: "#/components/parameters/_withdrawals"
+        - $ref: "#/components/parameters/_certs"
+        - $ref: "#/components/parameters/_scripts"
+        - $ref: "#/components/parameters/_bytecode"
+        - $ref: "#/components/parameters/_governance"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_info"
+        #!macro:koios_errors!#
+      summary: Transaction Information (Single)
+      description: Get detailed information about a transaction
+      operationId: tx_info_single
     post:
       tags:
         - Transactions
@@ -50,6 +107,22 @@
       description: Get detailed information about transaction(s)
       operationId: tx_info
 /tx_metadata: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_metadata"
+        #!macro:koios_errors!#
+      summary: Transaction Metadata (Single)
+      description: Get metadata information (if any) for a given transaction
+      operationId: tx_metadata_single
     post:
       tags:
         - Transactions
@@ -131,6 +204,22 @@
       description: Submit an already serialized transaction to the network.
       operationId: submittx
 /tx_status: #RPC
+    get:
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_status"
+        #!macro:koios_errors!#
+      summary: Transaction Status (Single)
+      description: Get the number of block confirmations for a given transaction hash. A Dijkstra sub-transaction from a batch that failed script validation is never found, because only its top-level transaction is stored
+      operationId: tx_status_single
     post:
       tags:
         - Transactions
@@ -167,6 +256,26 @@
       description: Get a list of all transaction outputs for requested epoch
       operationId: tx_outs_epoch
 /tx_utxos: #RPC
+    get:
+      deprecated: true
+      tags:
+        - Transactions
+      parameters:
+        - $ref: "#/components/parameters/_tx_hash"
+      responses:
+        "200":
+          description: Success!!
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/tx_utxos"
+        #!macro:koios_errors!#
+      summary: Transaction UTxOs (Single)
+      description: Get UTxO set (inputs/outputs) of a transaction [DEPRECATED - Use /utxo_info instead].
+      operationId: tx_utxos_single
+      x-badges:
+        - color: red
+          label: "Deprecated"
     post:
       deprecated: true
       tags:

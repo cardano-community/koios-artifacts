@@ -21,4 +21,18 @@ AS $$
   ORDER by sa.id, es.epoch_no DESC;
 $$;
 
-COMMENT ON FUNCTION grest.account_stake_history IS 'Stake Accounts epoch-wise history of active stake'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_stake_history(text[]) IS 'Stake Accounts epoch-wise history of active stake'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_stake_history(
+  _stake_address text
+)
+RETURNS TABLE (
+  stake_address varchar,
+  pool_id_bech32 varchar,
+  epoch_no bigint,
+  active_stake numeric
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_stake_history(ARRAY[_stake_address]);
+$$;

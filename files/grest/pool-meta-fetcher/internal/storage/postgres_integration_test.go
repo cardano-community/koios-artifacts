@@ -426,6 +426,8 @@ func TestInsertFetchError(t *testing.T) {
 	defer teardown()
 
 	dsnURL := mustParseURL(t, adminDSN)
+	insertPublicFixtures(t, adminDSN, []int64{1, 2}, nil)
+
 	if err := RunMigrations(context.Background(), dsnURL, schema); err != nil {
 		t.Fatalf("migrations: %v", err)
 	}

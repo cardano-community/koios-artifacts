@@ -46,4 +46,20 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.account_assets IS 'Get the native asset balance of given accounts'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_assets(text[]) IS 'Get the native asset balance of given accounts'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_assets(
+  _stake_address text
+)
+RETURNS TABLE (
+  stake_address varchar,
+  policy_id text,
+  asset_name text,
+  fingerprint varchar,
+  decimals integer,
+  quantity numeric
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_assets(ARRAY[_stake_address]);
+$$;

@@ -181,4 +181,25 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.drep_info IS 'Get bulk DRep info from bech32 formatted DRep IDs (CIP-5 | CIP-129), incl predefined roles ''drep_always_abstain'' and ''drep_always_no_confidence'''; -- noqa: LT01
+COMMENT ON FUNCTION grest.drep_info(text[]) IS 'Get bulk DRep info from bech32 formatted DRep IDs (CIP-5 | CIP-129), incl predefined roles ''drep_always_abstain'' and ''drep_always_no_confidence'''; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.drep_info(
+  _drep_id text
+)
+RETURNS TABLE (
+  drep_id text,
+  hex text,
+  has_script boolean,
+  drep_status text,
+  deposit numeric,
+  active boolean,
+  expires_epoch_no numeric,
+  amount numeric,
+  meta_url varchar,
+  meta_hash text,
+  live_delegator_count bigint
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.drep_info(ARRAY[_drep_id]);
+$$;

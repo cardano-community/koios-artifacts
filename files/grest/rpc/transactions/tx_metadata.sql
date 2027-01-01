@@ -38,4 +38,16 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.tx_metadata IS 'Get transaction metadata.'; -- noqa: LT01
+COMMENT ON FUNCTION grest.tx_metadata(text[]) IS 'Get transaction metadata.'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.tx_metadata(
+  _tx_hash text
+)
+RETURNS TABLE (
+  tx_hash text,
+  metadata jsonb
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.tx_metadata(ARRAY[_tx_hash]);
+$$;

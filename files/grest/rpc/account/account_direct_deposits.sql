@@ -37,4 +37,21 @@ AS $$
   ORDER BY sa.stake_address, b.block_no DESC, dd.id DESC;
 $$;
 
-COMMENT ON FUNCTION grest.account_direct_deposits IS 'Get the direct deposits (CIP-159) paid into given stake addresses'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_direct_deposits(text[]) IS 'Get the direct deposits (CIP-159) paid into given stake addresses'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_direct_deposits(
+  _stake_address text
+)
+RETURNS TABLE (
+  stake_address varchar,
+  tx_hash text,
+  parent_tx_hash text,
+  amount numeric,
+  epoch_no word31type,
+  block_height word31type,
+  block_time integer
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_direct_deposits(ARRAY[_stake_address]);
+$$;

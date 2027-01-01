@@ -52,6 +52,10 @@ type storageFixture struct {
 	mu       sync.Mutex
 	fetches  map[string]int // URL path -> call count
 	idOffset int64          // unique base so concurrent test runs don't collide on PKs
+
+	poolHashIDs   []int64
+	poolUpdateIDs []int64
+	pmrIDs        []int64
 }
 
 func newFixture(t *testing.T) *storageFixture {
@@ -66,7 +70,6 @@ func newFixture(t *testing.T) *storageFixture {
 	if err != nil {
 		t.Fatalf("admin connect: %v", err)
 	}
-	defer adminPool.Close()
 
 	schema := fmt.Sprintf("pmf_test_%d", time.Now().UnixNano())
 	if _, err := adminPool.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %s`, schema)); err != nil {
@@ -124,23 +127,34 @@ func newFixture(t *testing.T) *storageFixture {
 	mux := http.NewServeMux()
 	server := httptest.NewServer(mux)
 
-	return &storageFixture{
-		t:      t,
-		dsn:    dsnURL,
-		schema: schema,
-		pg:     pg,
-		teardown: func() {
-			server.Close()
-			pg.Close()
-			dropCtx, dropCancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer dropCancel()
-			_, _ = adminPool.Exec(dropCtx, fmt.Sprintf(`DROP SCHEMA %s CASCADE`, schema))
-		},
+	f := &storageFixture{
+		t:        t,
+		dsn:      dsnURL,
+		schema:   schema,
+		pg:       pg,
 		mux:      mux,
 		server:   server,
 		fetches:  map[string]int{},
 		idOffset: time.Now().UnixNano() & 0xFFFFFF, // 24-bit base
 	}
+	f.teardown = func() {
+		server.Close()
+		pg.Close()
+		dropCtx, dropCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer dropCancel()
+		_, _ = adminPool.Exec(dropCtx, fmt.Sprintf(`DROP SCHEMA %s CASCADE`, schema))
+		if len(f.pmrIDs) > 0 {
+			_, _ = adminPool.Exec(dropCtx, `DELETE FROM public.pool_metadata_ref WHERE id = ANY($1)`, f.pmrIDs)
+		}
+		if len(f.poolUpdateIDs) > 0 {
+			_, _ = adminPool.Exec(dropCtx, `DELETE FROM public.pool_update WHERE id = ANY($1)`, f.poolUpdateIDs)
+		}
+		if len(f.poolHashIDs) > 0 {
+			_, _ = adminPool.Exec(dropCtx, `DELETE FROM public.pool_hash WHERE id = ANY($1)`, f.poolHashIDs)
+		}
+		adminPool.Close()
+	}
+	return f
 }
 
 func (f *storageFixture) close() { f.teardown() }
@@ -169,6 +183,7 @@ func (f *storageFixture) insertPool(id int64, jsonBody []byte) (poolUpdateID int
 		poolHashID, fmt.Sprintf("pool1test%d", id)); err != nil {
 		f.t.Fatalf("insert pool_hash: %v", err)
 	}
+	f.poolHashIDs = append(f.poolHashIDs, poolHashID)
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO public.pool_update (id, hash_id, registered_tx_id, cert_index, meta_id,
 		                              active_epoch_no, vrf_key_hash, margin, fixed_cost, pledge,
@@ -177,6 +192,7 @@ func (f *storageFixture) insertPool(id int64, jsonBody []byte) (poolUpdateID int
 		poolUpdateID, poolHashID); err != nil {
 		f.t.Fatalf("insert pool_update: %v", err)
 	}
+	f.poolUpdateIDs = append(f.poolUpdateIDs, poolUpdateID)
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO public.epoch_param (epoch_no) VALUES (0) ON CONFLICT DO NOTHING`); err != nil {
 		f.t.Fatalf("insert epoch_param: %v", err)
@@ -235,6 +251,7 @@ func TestHappyPath(t *testing.T) {
 			pmrID, wantHash[:], f.server.URL+p.path); err != nil {
 			t.Fatalf("insert pmr: %v", err)
 		}
+		f.pmrIDs = append(f.pmrIDs, pmrID)
 		// The pool_update row above sets meta_id=1. Override to the pmr id
 		// we just inserted so the discovery query joins correctly.
 		if _, err := pool.Exec(ctx,
@@ -275,7 +292,7 @@ func TestHappyPath(t *testing.T) {
 	cfg.Fetch.Validation.JSON.MaxArrayLength = 64
 	cfg.Fetch.Validation.Hash.Algorithm = "blake2b-256"
 	cfg.Fetch.Validation.Hash.LogMismatches = true
-	cfg.Fetch.PrivateIPPolicy = "block"
+	cfg.Fetch.PrivateIPPolicy = "allow_all"
 	cfg.Fetch.Retry.MaxAttempts = 3
 	cfg.Fetch.PoolsOverrides = []config.PoolOverride{}
 
@@ -386,6 +403,7 @@ func TestHashMismatchPersists(t *testing.T) {
 		pmrID, wrong, f.server.URL+"/metadata/1"); err != nil {
 		t.Fatalf("pmr: %v", err)
 	}
+	f.pmrIDs = append(f.pmrIDs, pmrID)
 	if _, err := pool.Exec(ctx,
 		`UPDATE public.pool_update SET meta_id = $1 WHERE id = $2`, pmrID, puID); err != nil {
 		t.Fatalf("update pool_update meta_id: %v", err)
@@ -471,6 +489,7 @@ func Test404PersistsAsFetchError(t *testing.T) {
 		pmrID, hash, f.server.URL+"/metadata/1"); err != nil {
 		t.Fatalf("pmr: %v", err)
 	}
+	f.pmrIDs = append(f.pmrIDs, pmrID)
 	if _, err := pool.Exec(ctx,
 		`UPDATE public.pool_update SET meta_id = $1 WHERE id = $2`, pmrID, puID); err != nil {
 		t.Fatalf("update pool_update meta_id: %v", err)
@@ -551,7 +570,7 @@ func newTestConfig(schema string) *config.Config {
 	cfg.Fetch.Validation.JSON.MaxArrayLength = 64
 	cfg.Fetch.Validation.Hash.Algorithm = "blake2b-256"
 	cfg.Fetch.Validation.Hash.LogMismatches = true
-	cfg.Fetch.PrivateIPPolicy = "block"
+	cfg.Fetch.PrivateIPPolicy = "allow_all"
 	cfg.Fetch.Retry.MaxAttempts = 3
 	cfg.Fetch.PoolsOverrides = []config.PoolOverride{}
 	return cfg

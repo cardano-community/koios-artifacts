@@ -76,4 +76,18 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.account_addresses IS 'Get all addresses associated with given accounts, optionally filtered by first used address only or inclusion of used but empty(no utxo) addresses.'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_addresses(text[], boolean, boolean) IS 'Get all addresses associated with given accounts, optionally filtered by first used address only or inclusion of used but empty(no utxo) addresses.'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_addresses(
+  _stake_address text,
+  _first_only boolean DEFAULT FALSE,
+  _empty boolean DEFAULT FALSE
+)
+RETURNS TABLE (
+  stake_address varchar,
+  addresses jsonb
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_addresses(ARRAY[_stake_address], _first_only, _empty);
+$$;

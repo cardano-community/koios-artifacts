@@ -90,4 +90,16 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.account_updates IS 'Get updates (registration, deregistration, delegation and withdrawals) for given stake addresses'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_updates(text[]) IS 'Get updates (registration, deregistration, delegation and withdrawals) for given stake addresses'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_updates(
+  _stake_address text
+)
+RETURNS TABLE (
+  stake_address varchar,
+  updates jsonb
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_updates(ARRAY[_stake_address]);
+$$;

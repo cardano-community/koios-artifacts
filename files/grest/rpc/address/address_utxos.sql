@@ -122,4 +122,29 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.address_utxos IS  'Get UTxO details for requested addresses'; -- noqa: LT01
+COMMENT ON FUNCTION grest.address_utxos(text[], boolean) IS 'Get UTxO details for requested addresses'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.address_utxos(
+  _address text,
+  _extended boolean DEFAULT false
+)
+RETURNS TABLE (
+  tx_hash text,
+  tx_index smallint,
+  address text,
+  value numeric,
+  stake_address text,
+  payment_cred text,
+  epoch_no word31type,
+  block_height word31type,
+  block_time integer,
+  datum_hash text,
+  inline_datum jsonb,
+  reference_script jsonb,
+  asset_list jsonb,
+  is_spent boolean
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.address_utxos(ARRAY[_address], _extended);
+$$;

@@ -62,4 +62,17 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.account_history IS 'DEPRECATED: Get the active stake history of given accounts'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_history(text[], integer) IS 'DEPRECATED: Get the active stake history of given accounts'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_history(
+  _stake_address text,
+  _epoch_no integer DEFAULT NULL
+)
+RETURNS TABLE (
+  stake_address varchar,
+  history jsonb
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_history(ARRAY[_stake_address], _epoch_no);
+$$;

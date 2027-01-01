@@ -39,4 +39,20 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.block_txs IS 'Get all transactions contained in given blocks'; -- noqa: LT01
+COMMENT ON FUNCTION grest.block_txs(text[]) IS 'Get all transactions contained in given blocks'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.block_txs(
+  _block_hash text
+)
+RETURNS TABLE (
+  block_hash text,
+  tx_hash text,
+  parent_tx_hash text,
+  epoch_no word31type,
+  block_height word31type,
+  block_time integer
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.block_txs(ARRAY[_block_hash]);
+$$;

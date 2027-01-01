@@ -57,4 +57,25 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.address_outputs IS 'Get a basic information about transaction outputs for a given address array, optionally filtering after specified block height (inclusive).'; -- noqa: LT01
+COMMENT ON FUNCTION grest.address_outputs(text[], integer) IS 'Get a basic information about transaction outputs for a given address array, optionally filtering after specified block height (inclusive).'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.address_outputs(
+  _address text,
+  _after_block_height integer DEFAULT 0
+)
+RETURNS TABLE (
+  address text,
+  tx_hash text,
+  tx_index smallint,
+  value numeric,
+  stake_address text,
+  payment_cred text,
+  epoch_no word31type,
+  block_height word31type,
+  block_time integer,
+  is_spent boolean
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.address_outputs(ARRAY[_address], _after_block_height);
+$$;

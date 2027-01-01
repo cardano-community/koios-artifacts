@@ -31,4 +31,17 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.reference_script_utxos IS 'Get all unspent utxos with a reference script matching given script hashes.'; -- noqa: LT01
+COMMENT ON FUNCTION grest.reference_script_utxos(text[]) IS 'Get all unspent utxos with a reference script matching given script hashes.'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.reference_script_utxos(
+  _script_hash text
+)
+RETURNS TABLE (
+  script_hash text,
+  tx_hash text,
+  tx_index smallint
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.reference_script_utxos(ARRAY[_script_hash]);
+$$;

@@ -36,4 +36,18 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.pool_metadata IS 'Metadata(on & off-chain) for all pools'; -- noqa: LT01
+COMMENT ON FUNCTION grest.pool_metadata(text[]) IS 'Metadata(on & off-chain) for all pools'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.pool_metadata(
+  _pool_bech32 text
+)
+RETURNS TABLE (
+  pool_id_bech32 varchar,
+  meta_url varchar,
+  meta_hash text,
+  meta_json jsonb
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.pool_metadata(ARRAY[_pool_bech32]);
+$$;

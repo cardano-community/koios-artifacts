@@ -125,6 +125,7 @@ The system SHALL create the following indexes:
 - UNIQUE INDEX on `(pool_id)` — already enforced by the column constraint
 - INDEX on `(last_polled DESC)` — supports the "pools not fetched in N minutes" ops query
 - INDEX on `(last_succeeded_polled_at)` — drives the normal-cadence re-fetch predicate
+- PARTIAL INDEX on `(is_valid)` WHERE `is_valid = FALSE` — finds placeholder/failed rows
 - PARTIAL INDEX on `(last_failed_polled_at)` WHERE `last_failed_polled_at IS NOT NULL`
   — drives "pools with recent failures" ops queries
 - PARTIAL INDEX on `(next_attempt_at)` WHERE `next_attempt_at IS NOT NULL` — drives the
@@ -134,10 +135,14 @@ The system SHALL create the following indexes:
 ### Requirement: access-control
 
 The table SHALL be:
-- owned by the new role `grest_owner` (created in `files/grest/rpc/db-scripts/basics.sql`),
+- owned by the new role `grest_owner` (created in `files/grest/rpc/db-scripts/basics.sql`
+  and idempotently by an embedded migration),
 - `GRANT SELECT ON` to `web_anon` (PostgREST consumers),
-- `GRANT ALL ON` to `grest_owner` (daemon).
+- `GRANT INSERT, UPDATE, DELETE ON` to `grest_owner` (daemon; owner also has implicit
+  privileges),
 - `GRANT USAGE ON SEQUENCE grest.pool_offchain_metadata_id_seq TO grest_owner`.
+- The schema-qualified references in the SQL mirror and embedded migrations are rendered
+  with `schema_name` (default `grest`), so staging/test installs can use another schema.
 
 #### Scenario: web_anon can read but not write
 
@@ -170,7 +175,7 @@ to answer "why is this pool missing?".
 | `http_status_code` | `INT` | (nullable; NULL for transport-class errors — DNS, TLS, IP-block, timeout) |
 | `error_class` | `VARCHAR(64)` | `NOT NULL` — stable machine-readable category (`timeout`, `dns_failure`, `tls_failure`, `ip_blocked`, `http_status`, `size_violation`, `content_type_rejected`, `json_validation`, …) |
 | `error_message` | `TEXT` | `NOT NULL` — human-readable detail |
-| `response_preview` | `BYTEA` | (nullable; first `fetch.validation.max_body_bytes` bytes of the body, NULL when no body was read) |
+| `response_preview` | `BYTEA` | (nullable; first 4096 bytes of the body, NULL when no body was read) |
 | `attempted_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 
 `pool_id` cascades with the chain-side `public.pool_hash` row: if the pool is
@@ -179,10 +184,17 @@ are deliberately **decoupled** from `public.pool_metadata_ref`: the audit log mu
 survive db-sync pruning of stale on-chain metadata refs (which happens periodically)
 and capture the URL as it was at the time of failure, not its current on-chain value.
 
-One row is appended per failed attempt. The daemon writes nothing to this table when
-a fetch succeeds. The table is **append-only** — there is no UPDATE/DELETE in the
-daemon code path. Operators are expected to prune old rows on a schedule of their
-choosing (out of scope for this spec).
+`error_class` values emitted by the daemon include transport failures (`timeout`,
+`dns_failure`, `connection_refused`, `connection_reset`, `tls_failure`, `ip_blocked`,
+`transport_other`), response/body failures (`read_body`, `http_status`), validation
+failures (`size_violation`, `content_type_rejected`, `json_validation`, `validator_*`),
+and `invalid_url`.
+
+One row is appended per failed attempt (including each failed retry). The daemon writes
+nothing to this table when a fetch succeeds or for informational hash mismatches. The
+table is **append-only** — there is no UPDATE/DELETE in the daemon code path. Retention
+is handled by `files/grest/cron/jobs/pool-offchain-fetch-error-prune.sh`, which deletes
+rows older than N days (default 30, configurable via its first argument).
 
 `consecutive_failures` on the live row is the current streak since the last success;
 `SELECT count(*) FROM grest.pool_offchain_fetch_error WHERE pool_id = X` is the lifetime
@@ -195,6 +207,10 @@ breakdown.
 that declared the URL / hash the fetcher is currently storing for this pool. Consumers can
 JOIN through this column back to `public.pool_update` → `public.pool_metadata_ref` to get
 the on-chain declared `url` and `hash`.
+
+`grest.pool_updates` uses `pom.pool_id = ph.id AND pom.last_pool_update_id = pu.id` to
+attach `meta_json` to the matching update row; older historical updates therefore return
+NULL for `meta_json`.
 
 #### Scenario: provenance join
 

@@ -55,7 +55,7 @@ This is not a rejection of Schemathesis as a bug-finding tool. It is a separatio
 
 ## Current surface used for sizing
 
-The generated Preview specification currently contains 102 operations: 62 GET and 40 POST operations. It also contains deprecated operations, `/ogmios` with named JSON-RPC examples, and mutating `/submittx` behavior.
+The generated Preview specification currently contains 143 operations: 102 GET and 41 POST operations. It also contains deprecated operations, `/ogmios` with named JSON-RPC examples, and mutating `/submittx` behavior.
 
 These numbers define the first coverage denominator only. The runner must calculate the denominator from the selected specification at runtime and print the exact operation list. It must not copy an endpoint list into Python.
 
@@ -482,7 +482,7 @@ Report these categories separately:
 3. Add request resolution from OpenAPI examples and network fixtures with no random fallback.
 4. Add `openapi-spec-validator` and `openapi-core` validation using synthetic request and response tests.
 5. Add native-error, null, empty, and quality policies.
-6. Run the first post-deployment baseline and inspect all 102 operation results.
+6. Run the first post-deployment baseline and inspect all 143 operation results.
 7. Repair missing or stale fixtures and specification examples based on the report.
 8. Add deep deterministic cases and relationships.
 9. Add the deployment event workflow.

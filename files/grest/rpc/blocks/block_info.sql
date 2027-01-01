@@ -105,4 +105,36 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.block_info IS 'Get detailed information about list of block hashes'; --noqa: LT01
+COMMENT ON FUNCTION grest.block_info(text[]) IS 'Get detailed information about list of block hashes'; --noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.block_info(
+  _block_hash text
+)
+RETURNS TABLE (
+  hash text,
+  epoch_no word31type,
+  era varchar,
+  abs_slot word63type,
+  epoch_slot word31type,
+  block_height word31type,
+  block_size word31type,
+  block_time integer,
+  tx_count bigint,
+  sub_tx_count bigint,
+  has_leios_cert boolean,
+  vrf_key varchar,
+  op_cert text,
+  op_cert_counter word63type,
+  pool varchar,
+  proto_major word63type,
+  proto_minor word63type,
+  total_output numeric,
+  total_fees numeric,
+  num_confirmations integer,
+  parent_hash text,
+  child_hash text
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.block_info(ARRAY[_block_hash]);
+$$;

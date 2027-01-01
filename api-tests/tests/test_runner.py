@@ -25,7 +25,7 @@ def context():
 def test_baseline_covers_every_operation():
     _, operations, resolver = context()
     cases = resolver.cases_for_profile("baseline")
-    assert len(operations) == 102
+    assert len(operations) == 143
     assert len(cases) == len(operations)
     assert {case.operation.operation_id for case in cases} == {
         operation.operation_id for operation in operations
@@ -35,9 +35,9 @@ def test_baseline_covers_every_operation():
 def test_deep_keeps_baseline_and_adds_explicit_cases():
     _, operations, resolver = context()
     cases = resolver.cases_for_profile("deep")
-    assert len(cases) == 204
+    assert len(cases) == 286
     assert sum(case.case_id == "baseline" for case in cases) == len(operations)
-    assert sum(case.case_id == "limit-one" for case in cases) == 100
+    assert sum(case.case_id == "limit-one" for case in cases) == 141
     assert all(
         "semantic_invariants" in case.checks
         for case in cases

@@ -38,4 +38,19 @@ AS $$
   ORDER by ph.view, es.epoch_no DESC, sa.view;
 $$;
 
-COMMENT ON FUNCTION grest.pool_owner_history IS 'Pool Owners declared pledge v/s active stake history'; -- noqa: LT01
+COMMENT ON FUNCTION grest.pool_owner_history(text[]) IS 'Pool Owners declared pledge v/s active stake history'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.pool_owner_history(
+  _pool_bech32 text
+)
+RETURNS TABLE (
+  pool_id_bech32 varchar,
+  stake_address varchar,
+  epoch_no bigint,
+  declared_pledge numeric,
+  active_stake numeric
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.pool_owner_history(ARRAY[_pool_bech32]);
+$$;

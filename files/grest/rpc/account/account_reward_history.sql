@@ -55,4 +55,21 @@ AS $$
   ORDER BY all_rewards.stake_address;
 $$;
 
-COMMENT ON FUNCTION grest.account_reward_history IS 'Get the full rewards history (including MIR) for given stake addresses, or certain epoch if specified'; -- noqa: LT01
+COMMENT ON FUNCTION grest.account_reward_history(text[], numeric) IS 'Get the full rewards history (including MIR) for given stake addresses, or certain epoch if specified'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.account_reward_history(
+  _stake_address text,
+  _epoch_no numeric DEFAULT NULL
+)
+RETURNS TABLE (
+  stake_address varchar,
+  earned_epoch bigint,
+  spendable_epoch bigint,
+  amount numeric,
+  type text,
+  pool_id_bech32 varchar
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.account_reward_history(ARRAY[_stake_address], _epoch_no);
+$$;

@@ -119,4 +119,19 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.address_info IS 'Get bulk address info - balance, associated stake address (if any) and UTxO set'; -- noqa: LT01
+COMMENT ON FUNCTION grest.address_info(text[]) IS 'Get bulk address info - balance, associated stake address (if any) and UTxO set'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.address_info(
+  _address text
+)
+RETURNS TABLE (
+  address varchar,
+  balance numeric,
+  stake_address varchar,
+  script_address boolean,
+  utxo_set jsonb
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.address_info(ARRAY[_address]);
+$$;

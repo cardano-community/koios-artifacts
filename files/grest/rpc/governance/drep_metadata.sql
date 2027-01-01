@@ -51,4 +51,25 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION grest.drep_metadata IS 'Get bulk DRep metadata from bech32 formatted DRep IDs'; -- noqa: LT01
+COMMENT ON FUNCTION grest.drep_metadata(text[]) IS 'Get bulk DRep metadata from bech32 formatted DRep IDs'; -- noqa: LT01
+
+CREATE OR REPLACE FUNCTION grest.drep_metadata(
+  _drep_id text
+)
+RETURNS TABLE (
+  drep_id text,
+  hex text,
+  has_script boolean,
+  meta_url varchar,
+  meta_hash text,
+  meta_json jsonb,
+  bytes text,
+  warning varchar,
+  language varchar,
+  comment varchar,
+  is_valid boolean
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT * FROM grest.drep_metadata(ARRAY[_drep_id]);
+$$;
