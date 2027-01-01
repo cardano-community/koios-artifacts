@@ -98,7 +98,8 @@ AS $$
   FROM public.param_proposal pp
     INNER JOIN tx t ON t.id = pp.registered_tx_id
     INNER JOIN block b ON t.block_id = b.id
-    LEFT JOIN cost_model CM ON CM.id = pp.cost_model_id;
+    LEFT JOIN cost_model CM ON CM.id = pp.cost_model_id
+  ORDER BY pp.registered_tx_id DESC;
 $$;
 
 COMMENT ON FUNCTION grest.param_updates IS 'Parameter updates applied to the network'; -- noqa: LT01

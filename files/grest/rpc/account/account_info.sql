@@ -110,6 +110,7 @@ BEGIN
               AND drep_registration.tx_id > dv.tx_id
               AND drep_registration.deposit < 0
             LIMIT 1)
+          AND NOT grest.is_drep_delegation_removed(dv.tx_id, dv.drep_hash_id, (SELECT grest.pv10_first_tx_id()))
       ) AS vote_t ON vote_t.addr_id = status_t.id
     LEFT JOIN (
       SELECT

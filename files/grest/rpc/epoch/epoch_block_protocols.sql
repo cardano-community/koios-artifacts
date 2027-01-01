@@ -20,7 +20,8 @@ BEGIN
         LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text
       WHERE b.epoch_no = _epoch_no::word31type
       GROUP BY
-        b.proto_major, b.proto_minor, em.era;
+        b.proto_major, b.proto_minor, em.era
+      ORDER BY b.proto_major, b.proto_minor;
   ELSE
     RETURN QUERY
       SELECT
@@ -33,7 +34,8 @@ BEGIN
         LEFT JOIN grest.era_map AS em ON ep.protocol_major::text = em.protocol_major::text
       WHERE b.epoch_no = (SELECT MAX(epoch_param.epoch_no) FROM public.epoch_param)
       GROUP BY
-        b.proto_major, b.proto_minor, em.era;
+        b.proto_major, b.proto_minor, em.era
+      ORDER BY b.proto_major, b.proto_minor;
   END IF;
 END;
 $$;

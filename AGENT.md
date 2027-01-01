@@ -104,6 +104,8 @@ Asset name labeling standard for NFT/FT classification.
 |----------|-------------|
 | `grest.cli_protocol_params()` | Returns current protocol parameters |
 | `grest.is_dangling_delegation()` | Checks if delegation is invalidated by pool retirement |
+| `grest.is_drep_delegation_removed()` | Checks if a vote delegation was removed by the protocol 10 ledger state rebuild |
+| `grest.pv10_first_tx_id()` | First transaction of the first epoch at protocol 10 or later |
 | `grest.has_security_param()` | Validates gov action contains security parameters |
 | `grest.pg_cardano_version()` | Returns pg_cardano extension version |
 | `grest.tx_output_from_tables()` | Returns an output from db-sync tables in the decoder's form, for transactions without stored bytes |

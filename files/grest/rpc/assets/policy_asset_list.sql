@@ -14,7 +14,8 @@ AS $$
       aic.decimals
     FROM multi_asset AS ma
     INNER JOIN grest.asset_info_cache AS aic ON aic.asset_id = ma.id
-    WHERE ma.policy = DECODE(_asset_policy, 'hex');
+    WHERE ma.policy = DECODE(_asset_policy, 'hex')
+    ORDER BY ma.name;
 $$;
 
 COMMENT ON FUNCTION grest.policy_asset_list IS 'Get a list of all asset under a policy'; -- noqa: LT01

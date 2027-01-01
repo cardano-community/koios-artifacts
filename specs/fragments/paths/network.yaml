@@ -122,7 +122,7 @@
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/reserve_withdrawals"
+                $ref: "#/components/schemas/treasury_withdrawals"
         #!macro:koios_errors!#
       summary: Treasury Withdrawals
       description: List of all withdrawals from treasury against stake accounts

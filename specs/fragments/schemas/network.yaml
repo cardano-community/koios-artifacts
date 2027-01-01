@@ -201,7 +201,14 @@
           description: JSON encoded data with details about the parameter update. Parameters the update leaves unchanged are left out. On Dijkstra, a max_pledge_leverage or peras_bootstrap_round that is cleared is also left out, because db-sync stores it as NULL like an unchanged one
           example: { "decentralisation": 0.9 }
   cli_protocol_params:
-    description: Get Current Protocol Parameters from node as published by cardano-cli in JSON format
+    description: >-
+      Get Current Protocol Parameters from node as published by cardano-cli in JSON format.
+      On Dijkstra-era networks this includes the Dijkstra parameters such as maxPledgeLeverage,
+      minPoolMargin, maxRefScriptSizePerBlock, maxRefScriptSizePerTx, maxRefScriptSizePerEndorserBlock,
+      refScriptCostStride, refScriptCostMultiplier, refInputsCostPerMultiAssetByte,
+      refInputsCostPerDatumByte, maxTxExecutionUnits, maxBlockExecutionUnits,
+      maxEndorserBlockExecutionUnits, maxEndorserBlockReferencesSize, maxEndorserBlockTxsSize,
+      and the Leios and Peras parameters.
     type: object
     example:
       {
@@ -253,3 +260,38 @@
           description: Epoch where the earned amount can be spent
           allOf:
             - $ref: "#/components/schemas/epoch_info/items/properties/epoch_no"
+  treasury_withdrawals:
+    description: Array of withdrawals from treasury against stake accounts, including enacted governance TreasuryWithdrawals proposals (whose block/transaction fields are null)
+    type: array
+    items:
+      properties:
+        epoch_no:
+          $ref: "#/components/schemas/epoch_info/items/properties/epoch_no"
+        epoch_slot:
+          anyOf:
+            - $ref: "#/components/schemas/blocks/items/properties/epoch_slot"
+            - type: "null"
+        tx_hash:
+          anyOf:
+            - $ref: "#/components/schemas/tx_info/items/properties/tx_hash"
+            - type: "null"
+        block_hash:
+          anyOf:
+            - $ref: "#/components/schemas/blocks/items/properties/hash"
+            - type: "null"
+        block_height:
+          anyOf:
+            - $ref: "#/components/schemas/blocks/items/properties/block_height"
+            - type: "null"
+        amount:
+          $ref: "#/components/schemas/pool_delegators/items/properties/amount"
+        stake_address:
+          $ref: "#/components/schemas/account_history/items/properties/stake_address"
+        earned_epoch:
+          anyOf:
+            - $ref: "#/components/schemas/epoch_info/items/properties/epoch_no"
+            - type: "null"
+        spendable_epoch:
+          anyOf:
+            - $ref: "#/components/schemas/epoch_info/items/properties/epoch_no"
+            - type: "null"

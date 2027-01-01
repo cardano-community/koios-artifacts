@@ -19,7 +19,8 @@ AS $$
   FROM public.block AS b
   INNER JOIN public.slot_leader AS sl ON b.slot_leader_id = sl.id
   WHERE sl.pool_hash_id = (SELECT id FROM public.pool_hash WHERE hash_raw = cardano.bech32_decode_data(_pool_bech32))
-    AND (_epoch_no IS NULL OR b.epoch_no = _epoch_no);
+    AND (_epoch_no IS NULL OR b.epoch_no = _epoch_no)
+  ORDER BY b.block_no DESC;
 $$;
 
 COMMENT ON FUNCTION grest.pool_blocks IS 'Return information about blocks minted by a given pool in current epoch (or epoch nbr if provided)'; -- noqa: LT01

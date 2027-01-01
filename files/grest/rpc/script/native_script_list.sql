@@ -14,7 +14,8 @@ AS $$
     s.serialised_size AS size
   FROM script AS s
     INNER JOIN tx ON tx.id = s.tx_id
-  WHERE s.type IN ('timelock', 'multisig');
+  WHERE s.type IN ('timelock', 'multisig')
+  ORDER BY s.id;
 $$;
 
 COMMENT ON FUNCTION grest.native_script_list IS 'Get a list of all native(multisig/timelock) script hashes with creation tx hash, type and script size.'; --noqa: LT01

@@ -14,6 +14,11 @@ RETURNS TABLE (
 )
 LANGUAGE sql STABLE
 AS $$
+  WITH _epoch_blocks AS (
+    SELECT b.id, b.epoch_no, b.block_no, b.time
+    FROM public.block AS b
+    WHERE b.epoch_no = _epoch_no::word31type
+  )
   SELECT
     ENCODE(tx.hash, 'hex')::text AS tx_hash,
     txo.index::smallint AS tx_index,
@@ -26,13 +31,12 @@ AS $$
     txo.value::numeric,
     ENCODE(txo.data_hash, 'hex') AS datum_hash,
     txo.consumed_by_tx_id IS NOT NULL AS is_spent
-  FROM public.tx_out AS txo
-    INNER JOIN tx ON tx.id = txo.tx_id
+  FROM _epoch_blocks AS b
+    INNER JOIN public.tx AS tx ON tx.block_id = b.id
+    INNER JOIN public.tx_out AS txo ON txo.tx_id = tx.id
     INNER JOIN public.address AS a ON a.id = txo.address_id
     LEFT JOIN public.stake_address AS sa ON sa.id = txo.stake_address_id
-    INNER JOIN public.block AS b ON b.id = tx.block_id
-  WHERE b.epoch_no = _epoch_no::word31type
-  ORDER BY txo.id;
+  ORDER BY b.block_no, tx.id, txo.index;
 $$;
 
 COMMENT ON FUNCTION grest.tx_outs_epoch IS 'Get a list of transaction outputs with basic details for requested epoch'; -- noqa: LT01

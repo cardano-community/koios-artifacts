@@ -22,7 +22,7 @@
           anyOf:
             - type: object
             - type: "null"
-          description: Data in JSON format
+          description: Data in JSON format; null when db-sync stores only script bytes (bytes is still returned)
           example: null
         bytes:
           anyOf:

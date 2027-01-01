@@ -55,6 +55,7 @@ BEGIN
             WHERE sd.addr_id = latest.addr_id 
               AND sd.tx_id > latest.tx_id
           )
+          AND NOT grest.is_drep_delegation_removed(latest.tx_id, latest.drep_hash_id, (SELECT grest.pv10_first_tx_id()))
       )
 
     SELECT
