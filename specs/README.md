@@ -18,7 +18,7 @@ specs/
 │   ├── macros.yaml         # Reusable response snippets
 │   ├── paths/              # Endpoint definitions, split by domain
 │   └── schemas/            # Response schemas, split by domain
-└── results/                # Generated specs (committed, used by tests and docs)
+└── results/                # Generated specs and gresturlmap (committed, used by tests and docs)
 ```
 
 Path and schema fragments align with the grest RPC folders in `files/grest/rpc/` (network, epoch, block, account, etc.).
@@ -42,6 +42,8 @@ Verify that `results/` matches what the generator would produce:
 ```bash
 python3 createspecs.py --check
 ```
+
+The generator also writes `results/gresturlmap`, mapping every exposed endpoint to its HAProxy backend (`grest_core`, `ogmios` or `submitapi`), sorted by backend then path.
 
 ## Adding or changing an endpoint
 

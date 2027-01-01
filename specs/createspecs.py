@@ -11,6 +11,9 @@ import tempfile
 import textwrap
 
 SPECS_DIR = pathlib.Path(__file__).parent
+RESULTS_DIR = SPECS_DIR / "results"
+URLMAP_OUTPUT = RESULTS_DIR / "gresturlmap"
+API_PREFIX = "/api/v1"
 
 PATH_ORDER = [
     "network", "epoch", "block", "transactions", "address", "account",
@@ -165,11 +168,45 @@ def build_spec(network_name: str, network_key: str, fixtures: dict, macros: dict
     return spec + "\n"
 
 
+def iter_endpoints() -> list[str]:
+    paths: list[str] = []
+    for name in PATH_ORDER:
+        path_file = SPECS_DIR / "fragments" / "paths" / f"{name}.yaml"
+        if not path_file.exists():
+            continue
+        for line in _read(path_file).splitlines():
+            if line.startswith("/"):
+                paths.append(line.split(":", 1)[0].strip())
+    return paths
+
+
+def endpoint_backend(path: str) -> str:
+    if path == "/ogmios":
+        return "ogmios"
+    if path == "/submittx":
+        return "submitapi"
+    return "grest_core"
+
+
+def build_urlmap() -> str:
+    entries = sorted(
+        (endpoint_backend(path), f"{API_PREFIX}{path}")
+        for path in iter_endpoints()
+    )
+    return "".join(f"{path:<35} {backend}\n" for backend, path in entries)
+
+
 def write_spec(network_name: str, output: pathlib.Path, fixtures: dict, macros: dict, network_key: str) -> None:
     spec = build_spec(network_name, network_key, fixtures, macros)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(spec)
     print(f"Created {output} ({network_name})")
+
+
+def write_urlmap(output: pathlib.Path = URLMAP_OUTPUT) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(build_urlmap())
+    print(f"Created {output}")
 
 
 def check_specs(networks: dict, fixtures: dict, macros: dict) -> bool:
@@ -181,6 +218,9 @@ def check_specs(networks: dict, fixtures: dict, macros: dict) -> bool:
         if generated != expected:
             print(f"MISMATCH: {output}", file=sys.stderr)
             ok = False
+    if URLMAP_OUTPUT.read_text() != build_urlmap():
+        print(f"MISMATCH: {URLMAP_OUTPUT}", file=sys.stderr)
+        ok = False
     if ok:
         print("All specs match committed results.")
     return ok
@@ -215,6 +255,7 @@ def main() -> int:
         output = SPECS_DIR / cfg["output"]
         write_spec(name, output, fixtures, macros, cfg["key"])
 
+    write_urlmap()
     print("Done.")
     return 0
 
