@@ -595,10 +595,9 @@ func validateSchemaIdent(s string) error {
 // substitution: looks for the token `grest.` at identifier boundaries.
 func substituteSchema(src, schema string) string {
 	src = strings.ReplaceAll(src, "{schema}", schema)
-	// Replace leading "grest." schema prefix in qualified names.
-	// We match word boundaries so we don't touch identifiers that happen to
-	// contain "grest" as a substring (none in Koios codebase, but be safe).
-	return reLeadingGrest.ReplaceAllString(src, schema+".")
+	// Replace leading "grest." schema prefix in qualified names while
+	// preserving the character before it (whitespace, punctuation, etc.).
+	return reLeadingGrest.ReplaceAllString(src, "${1}"+schema+".")
 }
 
 var reLeadingGrest = regexp.MustCompile(`(^|[^A-Za-z0-9_])grest\.`)
